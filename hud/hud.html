@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --glass: rgba(3, 12, 20, 0.78);
+    --line: rgba(90, 210, 255, 0.22);
+    --ink: #d6f4ff;
+    --dim: #8fb4c6;
+    --accent: #3fd8ff;
+    --accent-soft: rgba(63, 216, 255, 0.16);
+    --display: "Rajdhani", "SF Pro Display", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", "SF Mono", Menlo, monospace;
+  }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
+    -webkit-user-select: none; user-select: none; cursor: default; }
+  body { font-family: var(--mono); color: var(--ink); }
+
+  .panel {
+    /* hologram: no glass, no box. Only light floats over the desktop. */
+    position: absolute; inset: 6px; overflow: hidden;
+    background: radial-gradient(60% 34% at 50% 29%, rgba(63, 216, 255, 0.07), transparent 75%);
+    display: flex; flex-direction: column; align-items: center;
+  }
+  /* every bit of text gets a dark halo (readable over bright windows) plus a cyan glow */
+  .panel, .panel * { text-shadow: 0 0 2px rgba(0, 8, 14, 0.95), 0 0 6px rgba(0, 8, 14, 0.8), 0 0 10px var(--accent-soft); }
+  .corner { position: absolute; width: 16px; height: 16px; border: 2px solid var(--accent); opacity: 1;
+    filter: drop-shadow(0 0 6px var(--accent)) drop-shadow(0 0 12px var(--accent)); }
+  .tl { top: 8px; left: 8px; border-right: 0; border-bottom: 0; }
+  .tr { top: 8px; right: 8px; border-left: 0; border-bottom: 0; }
+  .bl { bottom: 8px; left: 8px; border-right: 0; border-top: 0; }
+  .br { bottom: 8px; right: 8px; border-left: 0; border-top: 0; }
+  .scan { position: absolute; left: 0; right: 0; height: 70px; top: -70px; pointer-events: none;
+    background: linear-gradient(transparent, rgba(63, 216, 255, 0.09), transparent);
+    animation: scan 7s linear infinite; }
+  @keyframes scan { to { transform: translateY(620px); } }
+  .panel.confirm { border-color: rgba(255, 176, 46, 0.5); }
+
+  .rail { width: calc(100% - 44px); display: flex; justify-content: space-between; align-items: center;
+    margin-top: 16px; font-family: var(--display); font-weight: 600; font-size: 12px; letter-spacing: .28em;
+    color: var(--dim); text-transform: uppercase; }
+  .rail b { color: var(--ink); font-weight: 600; }
+  .hide { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 4px; cursor: pointer; }
+  .hide i { width: 10px; height: 2px; background: var(--dim); display: block; }
+  .hide:hover i { background: var(--accent); }
+
+  .dial { position: relative; width: 260px; height: 260px; margin-top: 2px; }
+  canvas { width: 260px; height: 260px; display: block;
+    /* second bloom pass: punchier color + wide light spill */
+    filter: saturate(1.7) brightness(1.3) drop-shadow(0 0 4px var(--accent)) drop-shadow(0 0 14px var(--accent)); }
+  .core { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; pointer-events: none; }
+  .name { font-family: var(--display); font-weight: 700; font-size: 22px; letter-spacing: .5em;
+    margin-left: .5em; color: #f4fdff; }
+  .panel .name { text-shadow: 0 0 2px rgba(0,8,14,0.9), 0 0 8px var(--accent), 0 0 18px var(--accent), 0 0 36px var(--accent); }
+  .panel .state { color: #f4fdff; text-shadow: 0 0 2px rgba(0,8,14,1), 0 0 4px rgba(0,8,14,1), 0 0 10px rgba(0,8,14,0.8), 0 0 18px var(--accent); }
+  .state { font-family: var(--display); font-weight: 600; font-size: 12px; letter-spacing: .36em; margin-left: .36em;
+    color: var(--accent); margin-top: 2px; text-transform: uppercase; text-shadow: 0 0 8px var(--accent); }
+
+  .chips { display: flex; gap: 6px; margin-top: 2px; flex-wrap: wrap; justify-content: center; padding: 0 16px; }
+  .chip { font-family: var(--display); font-weight: 600; font-size: 12px; letter-spacing: .16em;
+    text-transform: uppercase; padding: 3px 10px 2px; border: 1px solid var(--line);
+    clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+    color: var(--dim); background: rgba(0, 10, 18, 0.35); white-space: nowrap; }
+  .chip.on { color: #fff; border-color: var(--accent); background: var(--accent-soft);
+    box-shadow: 0 0 10px var(--accent-soft), inset 0 0 8px var(--accent-soft); }
+  .chip .led { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px;
+    background: var(--accent); box-shadow: 0 0 8px var(--accent); vertical-align: 1px; }
+
+  .captions { width: calc(100% - 44px); margin-top: 12px; font-size: 11.5px; line-height: 1.45;
+    min-height: 74px; margin-bottom: 48px; }
+  .cap { opacity: 0; transform: translateY(4px); transition: opacity .35s ease, transform .35s ease;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .cap.show { opacity: 1; transform: none; }
+  .cap .who { font-family: var(--display); font-weight: 700; font-size: 12px; letter-spacing: .24em;
+    color: var(--accent); margin-right: 6px; }
+  .cap.you .who { color: var(--dim); }
+  .cap.you { color: #a7c3cf; margin-bottom: 6px; }
+  .cap.jarvis { color: var(--ink); }
+
+  .question { display: none; margin-top: 10px; width: calc(100% - 44px); text-align: center;
+    font-family: var(--display); font-weight: 600; font-size: 15px; letter-spacing: .03em; color: #ffd38a; }
+  .panel.confirm .question { display: block; }
+  .panel.confirm .captions { display: none; }
+  .yn { margin-top: 6px; font-size: 12px; letter-spacing: .32em; color: #e8b060; }
+
+  .meter { position: absolute; bottom: 18px; left: 24px; right: 24px; }
+  .meter .row { display: flex; justify-content: space-between; font-family: var(--display); font-weight: 600;
+    font-size: 12px; letter-spacing: .06em; color: var(--dim); text-transform: uppercase; margin-bottom: 5px;
+    white-space: nowrap; gap: 8px; }
+  .meter .row b { color: var(--ink); }
+  .meter .bar { height: 4px; background: rgba(255,255,255,0.06); overflow: hidden; }
+  .meter .fill { height: 100%; width: 0%; background: var(--accent); filter: drop-shadow(0 0 4px var(--accent)) drop-shadow(0 0 8px var(--accent));
+    transition: width .8s ease, background .5s;
+    -webkit-mask: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 11px); }
+  .meter.warn .fill { background: #ffb02e; box-shadow: 0 0 10px #ffb02e; }
+  .meter.hot .fill { background: #ff6b6b; box-shadow: 0 0 10px #ff6b6b; }
+  .panel.offline-state .meter { display: none; }
+  .offline { position: absolute; bottom: 18px; font-family: var(--display); font-weight: 600; font-size: 12px;
+    letter-spacing: .24em; color: #ff6b6b; display: none; }
+  .panel.offline-state .offline { display: block; }
+
+  @media (prefers-reduced-motion: reduce) { .cap { transition: none; } .scan { display: none; } }
+</style>
+</head>
+<body ondblclick="fetch('/mode',{method:'POST',body:'big'})">
+<div class="panel" id="panel">
+  <div class="scan"></div>
+  <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+
+  <div class="rail">
+    <span>SYS·ONLINE <b id="clock">--:--</b></span>
+    <div class="hide" title="Hide" onclick="hud('hide')"><i></i></div>
+  </div>
+
+  <div class="dial">
+    <canvas id="c" width="520" height="520"></canvas>
+    <div class="core">
+      <div class="name">JARVIS</div>
+      <div class="state" id="state">offline</div>
+    </div>
+  </div>
+
+  <div class="chips">
+    <span class="chip on" id="chip-state"><span class="led"></span><span id="chip-state-t">IDLE</span></span>
+    <span class="chip" id="chip-brain">—</span>
+    <span class="chip" id="chip-project">projects</span>
+  </div>
+
+  <div class="question" id="question"><span id="question-t"></span><div class="yn">SAY YES OR NO</div></div>
+
+  <div class="captions">
+    <div class="cap you" id="cap-you"><span class="who">YOU</span><span id="you-t"></span></div>
+    <div class="cap jarvis" id="cap-jarvis"><span class="who">JARVIS</span><span id="jarvis-t"></span></div>
+  </div>
+
+  <div class="meter" id="meter" title="Claude usage by Jarvis. 5H = rolling five hour window vs. your budget in config.py">
+    <div class="row"><span>5H <b id="m-pct">0%</b></span><span id="m-today">today 0 claude</span></div>
+    <div class="bar"><div class="fill" id="m-fill"></div></div>
+  </div>
+
+  <div class="offline">JARVIS IS NOT RUNNING</div>
+</div>
+
+<script>
+const COLORS = {
+  idle:      [0, 214, 255], listening: [0, 238, 255], followup: [0, 238, 255],
+  thinking:  [40, 150, 255], speaking: [60, 245, 255], confirm: [255, 170, 0],
+  private:   [0, 255, 150], error: [255, 70, 90], offline: [90, 110, 120],
+};
+const LABEL = { idle: "standing by", listening: "listening", followup: "go ahead", thinking: "processing",
+  speaking: "speaking", confirm: "awaiting yes", offline: "offline", error: "error" };
+
+let S = { state: "offline", level: 0, brain: "", project: "", private: false, heard: "", reply: "", question: "" };
+let color = COLORS.offline.slice(), target = COLORS.offline;
+let lastReply = "", lastHeard = "";
+
+async function poll() {
+  try {
+    const r = await fetch("/state", { cache: "no-store" });
+    S = await r.json();
+    document.getElementById("panel").classList.remove("offline-state");
+  } catch (e) {
+    S.state = "offline";
+    document.getElementById("panel").classList.add("offline-state");
+  }
+  render();
+  setTimeout(poll, 60);
+}
+
+function render() {
+  const st = S.state;
+  const key = (S.private && (st === "idle" || st === "listening" || st === "followup")) ? "private" : st;
+  target = COLORS[key] || COLORS.idle;
+  const c = target;
+  document.documentElement.style.setProperty("--accent", `rgb(${c[0]},${c[1]},${c[2]})`);
+  document.documentElement.style.setProperty("--accent-soft", `rgba(${c[0]},${c[1]},${c[2]},0.28)`);
+  document.getElementById("state").textContent = S.private && st === "idle" ? "private" : (LABEL[st] || st);
+  document.getElementById("chip-state-t").textContent = (LABEL[st] || st).toUpperCase();
+  const brain = document.getElementById("chip-brain");
+  brain.textContent = S.brain === "claude" ? "◆ CLAUDE" : S.brain === "local" ? "◇ LOCAL" : (S.private ? "◇ PRIVATE" : "◇ READY");
+  brain.classList.toggle("on", !!S.brain);
+  document.getElementById("chip-project").textContent = (S.project || "—").toUpperCase();
+  document.getElementById("panel").classList.toggle("confirm", st === "confirm");
+  document.getElementById("question-t").textContent = S.question || "";
+
+  if (S.usage) {
+    const u = S.usage, m = document.getElementById("meter");
+    document.getElementById("m-pct").textContent = u.pct_5h + "% · $" + u.cost_5h.toFixed(2);
+    document.getElementById("m-fill").style.width = Math.max(2, u.pct_5h) + "%";
+    document.getElementById("m-today").textContent =
+      "today " + u.claude_today + " claude · " + u.local_today + " local";
+    m.classList.toggle("warn", u.pct_5h >= 60 && u.pct_5h < 85);
+    m.classList.toggle("hot", u.pct_5h >= 85);
+  }
+  if (S.heard !== lastHeard) { lastHeard = S.heard; swap("you", S.heard); }
+  if (S.reply !== lastReply) { lastReply = S.reply; swap("jarvis", S.reply); }
+}
+function swap(who, text) {
+  const cap = document.getElementById("cap-" + who), t = document.getElementById(who + "-t");
+  cap.classList.remove("show");
+  setTimeout(() => { t.textContent = text || ""; if (text) cap.classList.add("show"); }, 180);
+}
+function hud(cmd) { if (window.pywebview) window.pywebview.api.command(cmd); }
+
+// ---------------------------------------------------------------- the hologram
+const cv = document.getElementById("c"), g = cv.getContext("2d");
+const W = cv.width, C = W / 2, BARS = 72, TAU = Math.PI * 2;
+let t0 = performance.now(), spin = 0, smooth = 0, bars = new Array(BARS).fill(0);
+const rgba = (a) => `rgba(${color[0]|0},${color[1]|0},${color[2]|0},${Math.max(0, a)})`;
+
+function arc(r, a0, a1, w, a, glow = 10) {
+  g.beginPath(); g.arc(C, C, r, a0, a1); g.lineWidth = w; g.strokeStyle = rgba(a);
+  g.shadowColor = rgba(a); g.shadowBlur = glow; g.stroke(); g.shadowBlur = 0;
+}
+function ticks(r, n, len, w, a, rot, every = 0, bigLen = 0) {
+  g.save(); g.translate(C, C); g.rotate(rot);
+  for (let i = 0; i < n; i++) {
+    const big = every && i % every === 0, ang = (i / n) * TAU, l = big ? bigLen : len;
+    g.beginPath(); g.moveTo(Math.cos(ang) * r, Math.sin(ang) * r);
+    g.lineTo(Math.cos(ang) * (r - l), Math.sin(ang) * (r - l));
+    g.lineWidth = big ? w * 1.8 : w; g.strokeStyle = rgba(big ? a * 2 : a);
+    g.shadowColor = rgba(0.9); g.shadowBlur = big ? 10 : 5; g.stroke(); g.shadowBlur = 0;
+  }
+  g.restore();
+}
+
+function frame(now) {
+  const dt = Math.min(50, now - t0) / 1000; t0 = now;
+  for (let i = 0; i < 3; i++) color[i] += (target[i] - color[i]) * Math.min(1, dt * 4);
+  const st = S.state, live = st === "listening" || st === "followup";
+  const speaking = st === "speaking", thinking = st === "thinking", off = st === "offline";
+  const lvl = (live || speaking) ? Math.min(1, (S.level || 0) * 9) : 0;   // real mic / real voice
+  smooth += (lvl - smooth) * Math.min(1, dt * (lvl > smooth ? 18 : 6));
+  spin += dt * (thinking ? 1.4 : live || speaking ? 0.45 : 0.12);
+  const base = off ? 0.35 : st === "idle" ? 1.0 : 1.25;
+
+  g.clearRect(0, 0, W, W);
+  g.globalCompositeOperation = "lighter";   // overlapping light adds up, like a projector
+
+  const grd = g.createRadialGradient(C, C, 20, C, C, 255);
+  grd.addColorStop(0, rgba(0.26 * base + smooth * 0.3)); grd.addColorStop(0.55, rgba(0.08 * base)); grd.addColorStop(1, rgba(0));
+  g.fillStyle = grd; g.fillRect(0, 0, W, W);
+
+  // 1. outer bezel: 180 fine ticks, major every 15, slow clockwise
+  ticks(252, 180, 7, 1.6, 0.32 * base, spin * 0.12, 15, 16);
+  for (let k = 0; k < 4; k++) { const a = k * TAU / 4 - Math.PI / 2; arc(240, a - 0.05, a + 0.05, 6, 0.95 * base, 18); }
+
+  // 2. segmented arcs, counter-clockwise
+  const r2 = -spin * 0.35;
+  [[0, 1.25], [1.55, 2.2], [2.45, 4.6], [4.9, 5.7]].forEach(([a, b], i) =>
+    arc(226, r2 + a, r2 + b, i % 2 ? 2.5 : 6, (i % 2 ? 0.55 : 0.85) * base, 16));
+
+  // 3. thin full ring
+  arc(212, 0, TAU, 1.5, 0.45 * base, 8);
+
+  // 4. equalizer: bars pushed outward by the real mic / voice level
+  for (let i = 0; i < BARS; i++) {
+    const wav = 0.55 + 0.45 * Math.sin(i * 2.3 + now / 70) * Math.sin(i * 0.7 - now / 160);
+    bars[i] += (smooth * wav - bars[i]) * Math.min(1, dt * 16);
+    const a = (i / BARS) * TAU - Math.PI / 2, r0 = 172, len = 3 + bars[i] * 34;
+    g.beginPath(); g.moveTo(C + Math.cos(a) * r0, C + Math.sin(a) * r0);
+    g.lineTo(C + Math.cos(a) * (r0 + len), C + Math.sin(a) * (r0 + len));
+    g.lineWidth = 4.5; g.strokeStyle = rgba((0.3 + bars[i] * 0.9) * (off ? 0.4 : 1));
+    g.shadowColor = rgba(1); g.shadowBlur = 8 + bars[i] * 16; g.stroke(); g.shadowBlur = 0;
+  }
+
+  // 5. dashed ring, clockwise
+  g.save(); g.setLineDash([3, 9]); arc(158, spin * 0.6, spin * 0.6 + TAU, 2.5, 0.65 * base, 8); g.restore();
+
+  // 6. heavy arcs: race while processing, drift otherwise
+  const r6 = thinking ? spin * 2.4 : spin * 0.5;
+  arc(140, r6, r6 + 2.0, thinking ? 8 : 6, (thinking ? 1 : 0.75) * base, thinking ? 28 : 16);
+  arc(140, r6 + Math.PI, r6 + Math.PI + 2.0, thinking ? 8 : 6, (thinking ? 1 : 0.75) * base, thinking ? 28 : 16);
+  if (thinking) {
+    const b = -spin * 3;
+    for (let k = 0; k < 16; k++) arc(124, b + k * 0.05, b + k * 0.05 + 0.04, 3, 0.85 - k * 0.05);
+  }
+
+  if (st === "confirm") { const p = (now / 1000) % 2 / 2; arc(124, -Math.PI / 2, -Math.PI / 2 + TAU * p, 3, 0.9, 10); }
+
+  // 7. inner notched ring
+  ticks(112, 6, 10, 3.5, 0.8 * base, -spin * 0.8);
+  arc(108, 0, TAU, 2, 0.6 * base, 12);
+
+  // 8. core: glowing disc that swells with the voice
+  const cr = 92 + smooth * 8;
+  const core = g.createRadialGradient(C, C, 0, C, C, cr);
+  core.addColorStop(0, rgba(0.45 * base + smooth * 0.4));
+  core.addColorStop(0.7, rgba(0.16 * base + smooth * 0.2));
+  core.addColorStop(1, rgba(0));
+  g.fillStyle = core; g.beginPath(); g.arc(C, C, cr, 0, TAU); g.fill();
+  g.globalCompositeOperation = "source-over";
+
+  requestAnimationFrame(frame);
+}
+
+function tick() { document.getElementById("clock").textContent =
+  new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+setInterval(tick, 10000); tick();
+requestAnimationFrame(frame);
+poll();
+setInterval(() => fetch("/beat").catch(() => {}), 2000);
+</script>
+<!-- resize grips: drag any edge or corner -->
+<style>
+  .grip { position: fixed; z-index: 999; }
+  .grip.n, .grip.s { left: 14px; right: 14px; height: 8px; cursor: ns-resize; }
+  .grip.e, .grip.w { top: 14px; bottom: 14px; width: 8px; cursor: ew-resize; }
+  .grip.n { top: 0; } .grip.s { bottom: 0; } .grip.e { right: 0; } .grip.w { left: 0; }
+  .grip.ne, .grip.nw, .grip.se, .grip.sw { width: 16px; height: 16px; }
+  .grip.nw { top: 0; left: 0; cursor: nwse-resize; } .grip.se { bottom: 0; right: 0; cursor: nwse-resize; }
+  .grip.ne { top: 0; right: 0; cursor: nesw-resize; } .grip.sw { bottom: 0; left: 0; cursor: nesw-resize; }
+  .grip.n:hover, .grip.s:hover { box-shadow: inset 0 3px 0 -1px var(--accent); }
+  .grip.s:hover { box-shadow: inset 0 -3px 0 -1px var(--accent); }
+  .grip.e:hover { box-shadow: inset -3px 0 0 -1px var(--accent); }
+  .grip.w:hover { box-shadow: inset 3px 0 0 -1px var(--accent); }
+</style>
+<div class="grip n" data-e="n"></div><div class="grip s" data-e="s"></div>
+<div class="grip e" data-e="e"></div><div class="grip w" data-e="w"></div>
+<div class="grip ne" data-e="ne"></div><div class="grip nw" data-e="nw"></div>
+<div class="grip se" data-e="se"></div><div class="grip sw" data-e="sw"></div>
+<script>
+document.querySelectorAll(".grip").forEach((g) => {
+  const start = (e) => {
+    e.stopPropagation(); e.preventDefault();
+    if (!window.pywebview) return;
+    window.pywebview.api.edge_start(g.dataset.e).then(() => {
+      let busy = false, on = true;
+      const step = () => {
+        if (!on) return;
+        if (!busy) { busy = true; window.pywebview.api.edge_move().then((alive) => { busy = false; if (!alive) on = false; }); }
+        requestAnimationFrame(step);
+      };
+      step();
+    });
+  };
+  g.addEventListener("mousedown", start, true);
+  g.addEventListener("dblclick", (e) => e.stopPropagation(), true);
+});
+</script>
+</body>
+</html>

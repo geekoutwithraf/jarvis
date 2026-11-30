@@ -1,0 +1,77 @@
+"""Everything about YOU lives here. Copy this file to personal.py and fill it in:
+
+    cp personal_example.py personal.py
+
+personal.py is in .gitignore, so your names, accounts and places never get committed.
+If personal.py doesn't exist, Jarvis runs with these blank defaults.
+"""
+
+# ---- who Jarvis works for
+OWNER = ""            # your first name, e.g. "Tony". Blank = Jarvis says "the user" in its instructions.
+ADDRESS = "sir"       # how Jarvis addresses you out loud now and then ("sir", "ma'am", "boss", ...)
+
+# ---- names the voice gets wrong
+# SAY_AS: whole words respelled before speaking, e.g. {"Siobhan": "Shiv-awn"}
+SAY_AS: dict[str, str] = {}
+# PRONOUNCE: Kokoro's IPA for a word -> the IPA you want (advanced; leave empty if unsure)
+PRONOUNCE: dict[str, str] = {}
+
+# Extra words Whisper should expect (names of people, projects, products you say often).
+EXTRA_VOCAB = ""      # e.g. "Siobhan, Acme Corp, Supabase"
+
+# ---- email (Claude's Gmail connector). Blank = Jarvis won't mention a specific address.
+GMAIL_ADDRESS = ""
+
+# Extra lines added to Claude's instructions (your own tools, house rules). Plain text, may be empty.
+EXTRA_PROMPT = ""
+# Extra tools Claude may run without asking, e.g. ["Bash(/path/to/my_tool.py status)"]
+EXTRA_ALLOWED_TOOLS: list[str] = []
+# Extra words that send a request to Claude instead of the local model (school, work, hobby words).
+EXTRA_WORK_WORDS: list[str] = []
+
+# ---- projects ("Hey Jarvis, in <project>, ...")
+PROJECTS_ROOT = "~/Projects"   # the folder Claude Code works in by default
+PROJECTS = {
+    "projects": {"path": "~/Projects", "aliases": ["home", "main", "general", "everything"]},
+    # "website": {"path": "~/Projects/my-website", "aliases": ["site", "web site"]},
+}
+
+# ---- morning briefing / evening debrief
+# Open and merged pull requests to mention. Each entry: (gh account, "owner" or "owner/repo").
+#   ("octocat", "octocat")          -> every repo octocat owns
+#   ("octocat", "acme/website")     -> one repo
+BRIEFING_GITHUB: list[tuple[str, str]] = []
+# People whose emails always matter, e.g. "Pepper Potts (CEO) or Happy Hogan (security)". Blank = skip.
+BRIEFING_PEOPLE = ""
+
+# ---- HUD dashboard
+DASH_LABEL = "JARVIS · Systems"         # line under the big dial
+# Where the HUD opens: None = top-right of the main screen.
+# Or ("big" | "small", [x, top, width, height]) in macOS screen points.
+HUD_HOME = None
+# Weather panel. Find your latitude/longitude on https://open-meteo.com (search your city).
+WEATHER = {"city": "New York, NY", "lat": 40.71, "lon": -74.01,
+           "timezone": "America/New_York", "units": "fahrenheit"}   # or "celsius"
+# Launch buttons: two columns of (key, label, command). Commands run with no shell.
+LAUNCHERS = [
+    [("safari", "Safari", ["open", "-a", "Safari"]), ("mail", "Mail", ["open", "-a", "Mail"]),
+     ("calendar", "Calendar", ["open", "-a", "Calendar"]), ("github", "GitHub", ["open", "https://github.com"])],
+    [("projects", "Projects", ["open", "~/Projects"]), ("vscode", "VS Code", ["open", "-a", "Visual Studio Code"]),
+     ("terminal", "Terminal", ["open", "-a", "Terminal"]), ("claude", "Claude", ["open", "https://claude.ai"])],
+]
+
+# ---- wallpaper (wallpapers/dashboard_wallpaper.py)
+WALLPAPER_DAY_WORD = None   # word under the date instead of the weekday, None = the real weekday
+WALLPAPER_HIDE_LAUNCHERS: list[str] = []   # launcher keys to leave off the wallpaper
+WALLPAPER_LOG = [           # the "System Log" panel on the wallpaper
+    ("JARVIS", "Welcome back, sir. All systems online."),
+    ("SYS", "Neural link established. Displays synced."),
+    ("SYS", "Core output stable at 100%."),
+    ("SEC", "Perimeter secure. No threats detected."),
+    ("JARVIS", "All projects standing by."),
+    ("NET", "Uplink encrypted. Latency nominal."),
+    ("JARVIS", "Ready when you are, sir."),
+]
+
+# ---- login item name (launchd). Change only if you already installed under another name.
+LAUNCH_LABEL = "com.jarvis.assistant"

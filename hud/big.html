@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --accent: #00d6ff;
+    --accent-soft: rgba(0, 214, 255, 0.25);
+    --ink: #e6fbff;
+    --dim: #8fc3d4;
+    --display: "Rajdhani", "SF Pro Display", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", "SF Mono", Menlo, monospace;
+  }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
+    -webkit-user-select: none; user-select: none; cursor: default; }
+  body { font-family: var(--display); color: var(--ink); }
+  /* dark smoked glass so it reads over anything, light still floats on top */
+  .backdrop { position: fixed; inset: 0;
+    background: radial-gradient(70% 70% at 50% 50%, rgba(0, 40, 60, 0.55), rgba(0, 6, 12, 0.82));
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  /* fixed 1600x900 design, scaled to the screen */
+  #stage { position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px; transform-origin: 0 0; }
+  .p { position: absolute; }
+  /* see-through mode (config.HUD_CLEAR): no dark panel, heavier halos keep the text readable */
+  body[data-bg=clear] .backdrop { display: none; }
+  body[data-bg=circuit] .backdrop { background: url(/circuit.png) center / cover no-repeat; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  body[data-bg=clear] .glow, body[data-bg=clear] .glow *, body[data-bg=circuit] .glow, body[data-bg=circuit] .glow * { text-shadow: 0 0 2px #00080e, 0 0 4px #00080e, 0 0 10px rgba(0,8,14,.85), 0 0 18px var(--accent-soft); }
+  .glow, .glow * { text-shadow: 0 0 2px rgba(0,8,14,0.9), 0 0 8px var(--accent-soft), 0 0 16px var(--accent-soft); }
+  .lbl { font-size: 13px; letter-spacing: .22em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
+  .val { font-weight: 700; color: var(--ink); }
+  .mono { font-family: var(--mono); }
+  canvas { display: block; filter: saturate(1.6) brightness(1.25) drop-shadow(0 0 4px var(--accent)) drop-shadow(0 0 12px var(--accent)); }
+  .ring { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+
+  /* top day strip */
+  .days { left: 40px; right: 40px; top: 18px; display: flex; justify-content: space-between; font-size: 17px; font-weight: 600; color: var(--dim); }
+  .days span { width: 34px; text-align: center; padding: 2px 0; }
+  .days .today { color: #001018; background: var(--accent); box-shadow: 0 0 14px var(--accent); border-radius: 3px; text-shadow: none; }
+  .hline { height: 1px; background: linear-gradient(90deg, transparent, var(--accent), transparent); opacity: .6; }
+
+  /* launcher lists */
+  .launch { display: flex; flex-direction: column; gap: 9px; }
+  .launch a { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 600; letter-spacing: .06em;
+    color: var(--ink); text-decoration: none; cursor: pointer; }
+  .launch a::before { content: ""; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--accent);
+    box-shadow: 0 0 8px var(--accent); flex: none; }
+  .launch a:hover { color: #fff; }
+  .launch a:hover::before { background: var(--accent); }
+
+  /* weather + forecast */
+  .fc { display: grid; grid-template-columns: 1fr 44px; gap: 2px 8px; align-items: center; padding: 7px 0;
+    border-bottom: 1px solid rgba(0, 214, 255, 0.15); }
+  .fc .d { font-size: 18px; font-weight: 700; }
+  .fc .s { font-size: 14px; color: var(--dim); font-weight: 500; }
+  .fc svg { grid-row: span 2; }
+
+  /* conversation */
+  .conv .row { font-family: var(--mono); font-size: 13px; line-height: 1.45; margin-bottom: 8px; color: var(--ink);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .conv .row b { font-family: var(--display); letter-spacing: .18em; color: var(--accent); margin-right: 6px; }
+  .conv .row.you { color: #b2d3df; }
+  .conv .row.you b { color: var(--dim); }
+
+  .btn { cursor: pointer; border: 1px solid var(--accent); padding: 6px 14px 5px; font-size: 14px; letter-spacing: .22em;
+    font-weight: 700; color: var(--ink); background: rgba(0, 214, 255, 0.08);
+    clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
+  .btn:hover { background: var(--accent-soft); }
+  .wordmark { font-size: 40px; font-weight: 700; letter-spacing: .6em; color: #f4fdff;
+    text-shadow: 0 0 2px rgba(0,8,14,0.9), 0 0 12px var(--accent), 0 0 30px var(--accent); }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</head>
+<body ondblclick="small()">
+<div class="backdrop"></div>
+<div id="stage">
+  <div class="p days glow" id="days"></div>
+  <div class="p hline" style="left:40px;right:40px;top:50px"></div>
+
+  <!-- left column: date, cpu, memory, storage, power -->
+  <div class="p glow" style="left:40px;top:72px;width:200px;height:200px">
+    <canvas id="r-date" width="400" height="400" style="width:200px;height:200px"></canvas>
+    <div class="ring"><div class="lbl" id="month">—</div><div class="val" id="dom" style="font-size:64px;line-height:1">--</div>
+      <div class="lbl" id="dow" style="margin-top:4px">—</div></div>
+  </div>
+  <div class="p glow" style="left:262px;top:96px;width:160px;height:160px">
+    <canvas id="r-cpu" width="320" height="320" style="width:160px;height:160px"></canvas>
+    <div class="ring"><div class="lbl">CPU</div><div class="val" id="cpu" style="font-size:34px">--%</div>
+      <div class="lbl mono" id="cores" style="font-size:11px;letter-spacing:.1em">—</div></div>
+  </div>
+  <div class="p glow" style="left:120px;top:300px;width:180px;height:180px">
+    <canvas id="r-ram" width="360" height="360" style="width:180px;height:180px"></canvas>
+    <div class="ring"><div class="lbl">Memory</div><div class="val" id="ram" style="font-size:34px">--%</div>
+      <div class="lbl mono" id="swap" style="font-size:11px;letter-spacing:.1em">swap --%</div></div>
+  </div>
+  <div class="p glow" style="left:40px;top:510px;width:300px">
+    <div class="lbl">Storage</div>
+    <div style="font-size:22px;margin-top:4px"><span class="val" id="disk-free">--</span> <span class="lbl" style="letter-spacing:.1em">GB free of <span id="disk-total">--</span></span></div>
+    <div style="height:6px;background:rgba(255,255,255,.08);margin-top:8px"><div id="disk-bar" style="height:100%;width:0;background:var(--accent);box-shadow:0 0 10px var(--accent)"></div></div>
+    <div class="lbl" style="margin-top:22px">Uptime</div>
+    <div class="val" id="uptime" style="font-size:22px;margin-top:2px">—</div>
+    <div class="lbl" style="margin-top:16px">Processes</div>
+    <div class="val" id="procs" style="font-size:22px;margin-top:2px">—</div>
+  </div>
+  <div class="p glow" style="left:60px;top:700px;width:160px;height:160px">
+    <canvas id="r-bat" width="320" height="320" style="width:160px;height:160px"></canvas>
+    <div class="ring"><div class="lbl">Power</div><div class="val" id="bat" style="font-size:30px">--%</div>
+      <div class="lbl" id="plug" style="font-size:11px">—</div></div>
+  </div>
+
+  <!-- launchers, left of the dial -->
+  <div class="p launch glow" style="left:410px;top:300px">
+    {{LAUNCH_1}}
+  </div>
+  <div class="p launch glow" style="left:410px;top:640px">
+    {{LAUNCH_2}}
+  </div>
+
+  <!-- the core -->
+  <div class="p" style="left:560px;top:150px;width:520px;height:520px">
+    <canvas id="core" width="1040" height="1040" style="width:520px;height:520px"></canvas>
+    <div class="ring glow"><div class="wordmark" style="font-size:34px;margin-left:.6em">JARVIS</div>
+      <div class="lbl" id="state" style="color:#f4fdff;font-size:15px;letter-spacing:.4em;text-shadow:0 0 2px #00080e,0 0 5px #00080e,0 0 12px rgba(0,8,14,.8),0 0 20px var(--accent)">standing by</div>
+      <div class="lbl" id="brain" style="margin-top:6px;font-size:12px;color:#e6fbff;text-shadow:0 0 2px #00080e,0 0 5px #00080e">—</div></div>
+  </div>
+  <div class="p glow" style="left:560px;top:700px;width:520px;text-align:center">
+    <div class="lbl" style="letter-spacing:.5em">{{DASH_LABEL}}</div>
+    <div class="lbl" id="project" style="margin-top:8px;color:var(--ink)">project: —</div>
+  </div>
+
+  <!-- clock + claude usage, top centre-right -->
+  <div class="p glow" style="left:470px;top:72px;width:150px;height:150px">
+    <canvas id="r-use" width="300" height="300" style="width:150px;height:150px"></canvas>
+    <div class="ring"><div class="lbl" style="font-size:11px">Claude 5H</div><div class="val" id="use" style="font-size:28px">--%</div>
+      <div class="lbl mono" id="use-c" style="font-size:11px;letter-spacing:.05em">$0.00</div></div>
+  </div>
+  <div class="p glow" style="left:1020px;top:72px;width:180px;height:180px">
+    <canvas id="r-clock" width="360" height="360" style="width:180px;height:180px"></canvas>
+    <div class="ring"><div class="val" id="time" style="font-size:40px">--:--</div><div class="lbl" id="ampm">—</div></div>
+  </div>
+
+  <!-- conversation (instead of news) -->
+  <div class="p conv glow" style="left:1100px;top:300px;width:220px;height:330px;overflow:hidden">
+    <div class="lbl" style="margin-bottom:10px">Conversation</div>
+    <div id="conv"></div>
+  </div>
+
+  <!-- weather, right column -->
+  <div class="p glow" style="left:1350px;top:64px;width:220px">
+    <div class="lbl">{{CITY}}</div>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:4px">
+      <div class="val" id="w-temp" style="font-size:56px;line-height:1">--°</div><div id="w-icon"></div></div>
+    <div class="val" id="w-cond" style="font-size:20px">—</div>
+    <div class="mono" id="w-more" style="font-size:12px;line-height:1.6;color:var(--dim);margin-top:4px">—</div>
+    <div id="fc" style="margin-top:10px"></div>
+  </div>
+
+  <!-- network, bottom -->
+  <div class="p glow" style="left:1100px;top:690px;width:470px">
+    <div style="display:flex;justify-content:space-between"><span class="lbl">Download</span><span class="val mono" id="down" style="font-size:13px">—</span></div>
+    <canvas id="g-down" width="940" height="80" style="width:470px;height:40px;margin:4px 0 10px"></canvas>
+    <div style="display:flex;justify-content:space-between"><span class="lbl">Upload</span><span class="val mono" id="up" style="font-size:13px">—</span></div>
+    <canvas id="g-up" width="940" height="80" style="width:470px;height:40px;margin-top:4px"></canvas>
+  </div>
+
+  <div class="p" style="right:30px;bottom:24px"><span class="btn glow" onclick="small()">MINIMIZE ▾</span></div>
+  <div class="p lbl" style="left:640px;bottom:24px;font-size:12px;letter-spacing:.18em;opacity:.8">Drag any edge to resize · "Hey Jarvis, minimize" · double-click · Esc</div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const TAU = Math.PI * 2;
+const COLORS = { idle: [0, 214, 255], listening: [0, 238, 255], followup: [0, 238, 255], thinking: [40, 150, 255],
+  speaking: [60, 245, 255], confirm: [255, 170, 0], private: [0, 255, 150], offline: [90, 110, 120] };
+const LABEL = { idle: "standing by", listening: "listening", followup: "go ahead", thinking: "processing",
+  speaking: "speaking", confirm: "awaiting yes", offline: "offline" };
+let S = { state: "offline", level: 0 }, SYS = null, color = [0, 214, 255], target = color.slice();
+const downHist = new Array(120).fill(0), upHist = new Array(120).fill(0);
+
+function fit() {
+  const k = Math.min(innerWidth / 1600, innerHeight / 900);
+  $("stage").style.transform = `scale(${k}) translate(-800px, -450px)`;
+}
+addEventListener("resize", fit); fit();
+addEventListener("keydown", (e) => { if (e.key === "Escape") small(); });
+function small() { fetch("/mode", { method: "POST", body: "small" }); }
+function go(name) { fetch("/launch", { method: "POST", body: name }); }
+
+// ---------------------------------------------------------------- data
+async function pollState() {
+  try { S = await (await fetch("/state", { cache: "no-store" })).json(); } catch { S.state = "offline"; }
+  if (document.body.dataset.bg !== S.bg) document.body.dataset.bg = S.bg || "dark";
+  const key = S.private && ["idle", "listening", "followup"].includes(S.state) ? "private" : S.state;
+  target = COLORS[key] || COLORS.idle;
+  $("state").textContent = LABEL[S.state] || S.state;
+  $("brain").textContent = S.brain === "claude" ? "◆ Claude" : S.brain === "local" ? "◇ Local" : (S.private ? "◇ Private" : "◇ Ready");
+  $("project").textContent = "project: " + (S.project || "—");
+  if (S.usage) { $("use").textContent = S.usage.pct_5h + "%"; $("use-c").textContent = "$" + S.usage.cost_5h.toFixed(2) + " · " + S.usage.claude_today + " today"; }
+  const h = (S.history || []).slice(-7);
+  $("conv").innerHTML = "";
+  for (const m of h) {
+    const d = document.createElement("div"); d.className = "row " + m.who;
+    const b = document.createElement("b"); b.textContent = m.who === "you" ? "YOU" : "JARVIS";
+    d.append(b, document.createTextNode(m.text)); $("conv").append(d);
+  }
+  setTimeout(pollState, 120);
+}
+const gb = (x) => x.toFixed(x >= 100 ? 0 : 1);
+const rate = (b) => b > 1e6 ? (b / 1e6).toFixed(1) + " MB/s" : (b / 1e3).toFixed(0) + " KB/s";
+async function pollSys() {
+  try {
+    SYS = await (await fetch("/sys", { cache: "no-store" })).json();
+    $("cpu").textContent = Math.round(SYS.cpu) + "%"; $("cores").textContent = SYS.cores + " cores";
+    $("ram").textContent = Math.round(SYS.ram) + "%"; $("swap").textContent = gb(SYS.ram_used) + " / " + gb(SYS.ram_total) + " GB";
+    $("disk-free").textContent = gb(SYS.disk_free); $("disk-total").textContent = gb(SYS.disk_total);
+    $("disk-bar").style.width = SYS.disk + "%";
+    const u = SYS.uptime, d = Math.floor(u / 86400), hh = Math.floor(u % 86400 / 3600), mm = Math.floor(u % 3600 / 60);
+    $("uptime").textContent = (d ? d + "d " : "") + hh + "h " + mm + "m";
+    $("procs").textContent = SYS.procs;
+    $("bat").textContent = SYS.battery == null ? "AC" : SYS.battery + "%";
+    $("plug").textContent = SYS.plugged ? "plugged in" : "on battery";
+    downHist.push(SYS.down); downHist.shift(); upHist.push(SYS.up); upHist.shift();
+    $("down").textContent = rate(SYS.down); $("up").textContent = rate(SYS.up);
+  } catch {}
+  setTimeout(pollSys, 1000);
+}
+const WMO = { 0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Overcast", 45: "Fog", 48: "Fog", 51: "Light drizzle",
+  53: "Drizzle", 55: "Heavy drizzle", 61: "Light rain", 63: "Rain", 65: "Heavy rain", 66: "Freezing rain", 67: "Freezing rain",
+  71: "Light snow", 73: "Snow", 75: "Heavy snow", 77: "Snow grains", 80: "Showers", 81: "Showers", 82: "Heavy showers",
+  85: "Snow showers", 86: "Snow showers", 95: "Thunderstorm", 96: "Thunderstorm", 99: "Thunderstorm" };
+function icon(code, size = 40) {
+  const c = "var(--accent)", sun = `<circle cx="20" cy="20" r="7" fill="none" stroke="${c}" stroke-width="2.5"/>` +
+    [0,45,90,135,180,225,270,315].map(a => { const r = a * Math.PI / 180;
+      return `<line x1="${20+Math.cos(r)*11}" y1="${20+Math.sin(r)*11}" x2="${20+Math.cos(r)*15}" y2="${20+Math.sin(r)*15}" stroke="${c}" stroke-width="2.5" stroke-linecap="round"/>`; }).join("");
+  const cloud = `<path d="M11 28h19a6 6 0 0 0 0-12 9 9 0 0 0-17 2 5 5 0 0 0-2 10z" fill="rgba(0,214,255,.15)" stroke="${c}" stroke-width="2.2" stroke-linejoin="round"/>`;
+  const drops = `<g stroke="${c}" stroke-width="2.2" stroke-linecap="round"><line x1="14" y1="32" x2="12" y2="37"/><line x1="21" y1="32" x2="19" y2="37"/><line x1="28" y1="32" x2="26" y2="37"/></g>`;
+  const flakes = `<g fill="${c}"><circle cx="14" cy="34" r="1.8"/><circle cx="21" cy="36" r="1.8"/><circle cx="28" cy="34" r="1.8"/></g>`;
+  const bolt = `<path d="M21 29l-4 6h5l-3 5" fill="none" stroke="#ffd36b" stroke-width="2.2" stroke-linejoin="round"/>`;
+  let body = code <= 1 ? sun : code === 2 ? `<g transform="translate(5,-5) scale(.7)">${sun}</g>` + cloud :
+    code < 50 ? cloud : code < 70 || (code >= 80 && code < 85) ? cloud + drops : code < 90 ? cloud + flakes : cloud + bolt;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" style="filter:drop-shadow(0 0 5px ${c})">${body}</svg>`;
+}
+async function pollWeather() {
+  try {
+    const w = await (await fetch("/weather", { cache: "no-store" })).json();
+    const cur = w.current, d = w.daily;
+    $("w-temp").textContent = Math.round(cur.temperature_2m) + "°"; $("w-icon").innerHTML = icon(cur.weather_code, 52);
+    $("w-cond").textContent = WMO[cur.weather_code] || "—";
+    const t = (s) => new Date(s).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    $("w-more").innerHTML = `Feels like ${Math.round(cur.apparent_temperature)}°<br>Humidity ${cur.relative_humidity_2m}%<br>` +
+      `Wind ${Math.round(cur.wind_speed_10m)} mph<br>Sunrise ${t(d.sunrise[0])} · Sunset ${t(d.sunset[0])}`;
+    $("fc").innerHTML = d.time.slice(1, 7).map((day, i) => {
+      const k = i + 1, name = new Date(day + "T12:00").toLocaleDateString([], { weekday: "long" });
+      return `<div class="fc"><div class="d">${name}</div>${icon(d.weather_code[k])}
+        <div class="s">${Math.round(d.temperature_2m_max[k])}° / ${Math.round(d.temperature_2m_min[k])}° · ${WMO[d.weather_code[k]] || ""}${d.precipitation_probability_max[k] >= 30 ? " · " + d.precipitation_probability_max[k] + "%" : ""}</div></div>`;
+    }).join("");
+  } catch {}
+  setTimeout(pollWeather, 600000);
+}
+function calendar() {
+  const now = new Date(), n = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  $("days").innerHTML = Array.from({ length: n }, (_, i) =>
+    `<span class="${i + 1 === now.getDate() ? "today" : ""}">${String(i + 1).padStart(2, "0")}</span>`).join("");
+  $("month").textContent = now.toLocaleDateString([], { month: "long" });
+  $("dom").textContent = now.getDate();
+  $("dow").textContent = now.toLocaleDateString([], { weekday: "long" });
+  const [hm, ap] = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).split(" ");
+  $("time").textContent = hm; $("ampm").textContent = ap || "";
+}
+setInterval(calendar, 5000); calendar();
+
+// ---------------------------------------------------------------- drawing
+const rgba = (a) => `rgba(${color[0] | 0},${color[1] | 0},${color[2] | 0},${Math.max(0, a)})`;
+function arc(g, cx, r, a0, a1, w, a, glow = 10) {
+  g.beginPath(); g.arc(cx, cx, r, a0, a1); g.lineWidth = w; g.strokeStyle = rgba(a);
+  g.shadowColor = rgba(a); g.shadowBlur = glow; g.stroke(); g.shadowBlur = 0;
+}
+function ticks(g, cx, r, n, len, w, a, rot) {
+  g.save(); g.translate(cx, cx); g.rotate(rot);
+  for (let i = 0; i < n; i++) { const ang = i / n * TAU; g.beginPath();
+    g.moveTo(Math.cos(ang) * r, Math.sin(ang) * r); g.lineTo(Math.cos(ang) * (r - len), Math.sin(ang) * (r - len));
+    g.lineWidth = w; g.strokeStyle = rgba(a); g.stroke(); }
+  g.restore();
+}
+// a gauge ring: track + value arc + ticks + a slow decorative arc
+function gauge(id, pct, spin, opts = {}) {
+  const cv = $(id), g = cv.getContext("2d"), W = cv.width, cx = W / 2, R = W / 2 - 14;
+  g.clearRect(0, 0, W, W); g.globalCompositeOperation = "lighter";
+  arc(g, cx, R, 0, TAU, 3, 0.18, 0);
+  const p = Math.max(0, Math.min(1, pct / 100));
+  const warn = opts.warn && pct >= opts.warn;
+  const save = color; if (warn) color = [255, 170, 0];
+  arc(g, cx, R, -Math.PI / 2, -Math.PI / 2 + TAU * p, opts.w || 14, 1, 18);
+  color = save;
+  ticks(g, cx, R - 16, 60, 6, 2, 0.35, spin * (opts.dir || 1) * 0.2);
+  arc(g, cx, R - 34, spin * (opts.dir || 1), spin * (opts.dir || 1) + 1.6, 4, 0.6, 8);
+  arc(g, cx, R - 34, spin * (opts.dir || 1) + Math.PI, spin * (opts.dir || 1) + Math.PI + 0.6, 4, 0.45, 8);
+  g.globalCompositeOperation = "source-over";
+}
+function spark(id, data) {
+  const cv = $(id), g = cv.getContext("2d"), W = cv.width, H = cv.height, mx = Math.max(20e3, ...data);
+  g.clearRect(0, 0, W, H); g.beginPath();
+  data.forEach((v, i) => { const x = i / (data.length - 1) * W, y = H - 4 - v / mx * (H - 8); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+  g.lineWidth = 2.5; g.strokeStyle = rgba(1); g.shadowColor = rgba(1); g.shadowBlur = 8; g.stroke(); g.shadowBlur = 0;
+  g.lineTo(W, H); g.lineTo(0, H); g.closePath(); g.fillStyle = rgba(0.12); g.fill();
+}
+
+let t0 = performance.now(), spin = 0, smooth = 0;
+const bars = new Array(96).fill(0);
+function frame(now) {
+  const dt = Math.min(50, now - t0) / 1000; t0 = now;
+  for (let i = 0; i < 3; i++) color[i] += (target[i] - color[i]) * Math.min(1, dt * 4);
+  document.documentElement.style.setProperty("--accent", `rgb(${color[0] | 0},${color[1] | 0},${color[2] | 0})`);
+  document.documentElement.style.setProperty("--accent-soft", `rgba(${color[0] | 0},${color[1] | 0},${color[2] | 0},0.28)`);
+  const st = S.state, live = st === "listening" || st === "followup", speaking = st === "speaking", thinking = st === "thinking";
+  const lvl = live || speaking ? Math.min(1, (S.level || 0) * 9) : 0;
+  smooth += (lvl - smooth) * Math.min(1, dt * (lvl > smooth ? 18 : 6));
+  spin += dt * (thinking ? 1.4 : live || speaking ? 0.45 : 0.15);
+
+  // small gauges
+  const nowD = new Date();
+  gauge("r-date", (nowD.getDate() / new Date(nowD.getFullYear(), nowD.getMonth() + 1, 0).getDate()) * 100, spin, { w: 10 });
+  if (SYS) {
+    gauge("r-cpu", SYS.cpu, spin, { dir: -1, warn: 85 });
+    gauge("r-ram", SYS.ram, spin, { warn: 92 });
+    gauge("r-bat", SYS.battery ?? 100, spin, { dir: -1, w: 10 });
+  }
+  gauge("r-use", S.usage ? S.usage.pct_5h : 0, spin, { warn: 80, w: 10 });
+  gauge("r-clock", (nowD.getMinutes() * 60 + nowD.getSeconds()) / 36, spin, { dir: -1, w: 10 });
+  spark("g-down", downHist); spark("g-up", upHist);
+
+  // the big core
+  const cv = $("core"), g = cv.getContext("2d"), W = cv.width, C = W / 2, base = st === "idle" ? 1 : 1.25;
+  g.clearRect(0, 0, W, W); g.globalCompositeOperation = "lighter";
+  const grd = g.createRadialGradient(C, C, 40, C, C, 510);
+  grd.addColorStop(0, rgba(0.3 * base + smooth * 0.3)); grd.addColorStop(0.5, rgba(0.08)); grd.addColorStop(1, rgba(0));
+  g.fillStyle = grd; g.fillRect(0, 0, W, W);
+  ticks(g, C, 505, 240, 10, 1.6, 0.35, spin * 0.08);
+  for (let k = 0; k < 8; k++) { const a = k * TAU / 8; arc(g, C, 488, a - 0.03, a + 0.03, 8, 0.95, 16); }
+  [[0, 1.0], [1.3, 1.9], [2.2, 3.9], [4.3, 5.0], [5.3, 6.0]].forEach(([a, b], i) =>
+    arc(g, C, 460, -spin * 0.3 + a, -spin * 0.3 + b, i % 2 ? 3 : 10, (i % 2 ? 0.55 : 0.9) * base, 18));
+  if (st === "confirm") { const p = (now / 1000) % 2 / 2; arc(g, C, 440, -Math.PI / 2, -Math.PI / 2 + TAU * p, 5, 1, 16); }
+  arc(g, C, 432, 0, TAU, 2, 0.45, 8);
+  for (let i = 0; i < bars.length; i++) {
+    const wav = 0.55 + 0.45 * Math.sin(i * 2.3 + now / 70) * Math.sin(i * 0.7 - now / 160);
+    bars[i] += (smooth * wav - bars[i]) * Math.min(1, dt * 16);
+    const a = i / bars.length * TAU - Math.PI / 2, r0 = 350, len = 6 + bars[i] * 70;
+    g.beginPath(); g.moveTo(C + Math.cos(a) * r0, C + Math.sin(a) * r0); g.lineTo(C + Math.cos(a) * (r0 + len), C + Math.sin(a) * (r0 + len));
+    g.lineWidth = 7; g.strokeStyle = rgba(0.3 + bars[i] * 0.9); g.shadowColor = rgba(1); g.shadowBlur = 10 + bars[i] * 20; g.stroke(); g.shadowBlur = 0;
+  }
+  g.save(); g.setLineDash([5, 14]); arc(g, C, 326, spin * 0.5, spin * 0.5 + TAU, 3, 0.65, 8); g.restore();
+  const r6 = thinking ? spin * 2.4 : spin * 0.5;
+  arc(g, C, 296, r6, r6 + 2.1, thinking ? 16 : 12, (thinking ? 1 : 0.8) * base, thinking ? 30 : 18);
+  arc(g, C, 296, r6 + Math.PI, r6 + Math.PI + 2.1, thinking ? 16 : 12, (thinking ? 1 : 0.8) * base, thinking ? 30 : 18);
+  if (thinking) { const b = -spin * 3; for (let k = 0; k < 18; k++) arc(g, C, 262, b + k * 0.045, b + k * 0.045 + 0.035, 6, 0.9 - k * 0.045); }
+  ticks(g, C, 240, 12, 18, 6, 0.8, -spin * 0.7);
+  arc(g, C, 228, 0, TAU, 3, 0.6, 12);
+  const cr = 200 + smooth * 16, core = g.createRadialGradient(C, C, 0, C, C, cr);
+  core.addColorStop(0, rgba(0.5 + smooth * 0.4)); core.addColorStop(0.7, rgba(0.16 + smooth * 0.2)); core.addColorStop(1, rgba(0));
+  g.fillStyle = core; g.beginPath(); g.arc(C, C, cr, 0, TAU); g.fill();
+  g.globalCompositeOperation = "source-over";
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+pollState(); pollSys(); pollWeather();
+setInterval(() => fetch("/beat").catch(() => {}), 2000);
+</script>
+<!-- resize grips: drag any edge or corner -->
+<style>
+  .grip { position: fixed; z-index: 999; }
+  .grip.n, .grip.s { left: 14px; right: 14px; height: 8px; cursor: ns-resize; }
+  .grip.e, .grip.w { top: 14px; bottom: 14px; width: 8px; cursor: ew-resize; }
+  .grip.n { top: 0; } .grip.s { bottom: 0; } .grip.e { right: 0; } .grip.w { left: 0; }
+  .grip.ne, .grip.nw, .grip.se, .grip.sw { width: 16px; height: 16px; }
+  .grip.nw { top: 0; left: 0; cursor: nwse-resize; } .grip.se { bottom: 0; right: 0; cursor: nwse-resize; }
+  .grip.ne { top: 0; right: 0; cursor: nesw-resize; } .grip.sw { bottom: 0; left: 0; cursor: nesw-resize; }
+  .grip.n:hover, .grip.s:hover { box-shadow: inset 0 3px 0 -1px var(--accent); }
+  .grip.s:hover { box-shadow: inset 0 -3px 0 -1px var(--accent); }
+  .grip.e:hover { box-shadow: inset -3px 0 0 -1px var(--accent); }
+  .grip.w:hover { box-shadow: inset 3px 0 0 -1px var(--accent); }
+</style>
+<div class="grip n" data-e="n"></div><div class="grip s" data-e="s"></div>
+<div class="grip e" data-e="e"></div><div class="grip w" data-e="w"></div>
+<div class="grip ne" data-e="ne"></div><div class="grip nw" data-e="nw"></div>
+<div class="grip se" data-e="se"></div><div class="grip sw" data-e="sw"></div>
+<script>
+document.querySelectorAll(".grip").forEach((g) => {
+  const start = (e) => {
+    e.stopPropagation(); e.preventDefault();
+    if (!window.pywebview) return;
+    window.pywebview.api.edge_start(g.dataset.e).then(() => {
+      let busy = false, on = true;
+      const step = () => {
+        if (!on) return;
+        if (!busy) { busy = true; window.pywebview.api.edge_move().then((alive) => { busy = false; if (!alive) on = false; }); }
+        requestAnimationFrame(step);
+      };
+      step();
+    });
+  };
+  g.addEventListener("mousedown", start, true);
+  g.addEventListener("dblclick", (e) => e.stopPropagation(), true);
+});
+</script>
+</body>
+</html>

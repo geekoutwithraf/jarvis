@@ -1,0 +1,16 @@
+.venv/
+logs/
+.sessions.json
+__pycache__/
+sandbox/
+facts.json
+profile.md
+facts.json.merged
+logs/screens/
+models/
+.remote_token
+schedule.json
+.backup-pre-scrub/
+personal.py
+NOTES.md
+.impeccable/
