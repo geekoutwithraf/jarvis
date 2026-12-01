@@ -176,9 +176,15 @@ def place() -> None:
 
         mode, last, tick, reloaded = start, None, 0, 0
         screens = _sig()
+        ontop = False
+        ONTOP_FLAG = Path(__file__).resolve().parent / "logs" / "hud_on_top"   # exists = float above all windows (recordings)
         while True:
             time.sleep(0.25)
             tick += 1
+            if tick % 4 == 0 and ONTOP_FLAG.exists() != ontop:
+                ontop = not ontop
+                AppHelper.callAfter(lambda up=ontop: (win.native.setLevel_(1000 if up else 0),
+                                                      win.native.orderFrontRegardless()))
             # monitors woke after login (or were re-plugged): go back home once they're all there
             if tick % 8 == 0 and _sig() != screens:
                 time.sleep(2)                     # let macOS finish arranging

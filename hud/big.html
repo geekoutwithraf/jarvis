@@ -28,7 +28,11 @@
   /* see-through mode (config.HUD_CLEAR): no dark panel, heavier halos keep the text readable */
   body[data-bg=clear] .backdrop { display: none; }
   body[data-bg=circuit] .backdrop { background: url(/circuit.png) center / cover no-repeat; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  body[data-bg=clear] .glow, body[data-bg=clear] .glow *, body[data-bg=circuit] .glow, body[data-bg=circuit] .glow * { text-shadow: 0 0 2px #00080e, 0 0 4px #00080e, 0 0 10px rgba(0,8,14,.85), 0 0 18px var(--accent-soft); }
+  /* plain black: only Jarvis itself, nothing behind it (for recordings) */
+  body[data-bg=black] .backdrop { background: #02080d; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  body[data-bg=navy] .backdrop { background: #061424; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  body[data-bg=depth] .backdrop { background: #02080f url(/depth.png) center / cover no-repeat; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  body[data-bg=clear] .glow, body[data-bg=clear] .glow *, body[data-bg=circuit] .glow, body[data-bg=circuit] .glow *, body[data-bg=depth] .glow, body[data-bg=depth] .glow * { text-shadow: 0 0 2px #00080e, 0 0 4px #00080e, 0 0 10px rgba(0,8,14,.85), 0 0 18px var(--accent-soft); }
   .glow, .glow * { text-shadow: 0 0 2px rgba(0,8,14,0.9), 0 0 8px var(--accent-soft), 0 0 16px var(--accent-soft); }
   .lbl { font-size: 13px; letter-spacing: .22em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
   .val { font-weight: 700; color: var(--ink); }

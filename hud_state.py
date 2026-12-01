@@ -142,6 +142,8 @@ class _H(BaseHTTPRequestHandler):
             body = f.read_bytes()
         elif self.path.startswith("/circuit.png"):
             body, ctype = (HUD_DIR / "circuit.png").read_bytes(), "image/png"
+        elif self.path.startswith("/depth.png") and (HUD_DIR / "depth.png").exists():
+            body, ctype = (HUD_DIR / "depth.png").read_bytes(), "image/png"
         elif self.path.startswith("/big"):
             body, ctype = _big_page(), "text/html; charset=utf-8"
         else:
