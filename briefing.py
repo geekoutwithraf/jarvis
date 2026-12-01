@@ -12,6 +12,7 @@ import re
 import subprocess
 from pathlib import Path
 
+import business as BIZ
 import mac_calendar as MC
 import usage as U
 
@@ -75,7 +76,8 @@ def facts() -> str:
         "Open pull requests:" if prs else "Open pull requests: none.",
         *[f"- {p}" for p in prs],
         "Jarvis usage: " + U.spoken(),
-    ])
+        BIZ.facts(),
+    ]).strip()
 
 
 # ---------------------------------------------------------------- evening debrief

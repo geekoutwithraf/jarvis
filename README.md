@@ -8,6 +8,8 @@ Everything that listens and speaks runs on your Mac. Only the actual work goes t
 
 <!-- demo GIF goes here -->
 
+**[Read the full guide](GUIDE.md)**: every command, how to train Jarvis to know you, and how to connect your business.
+
 ```
 "Hey Jarvis"  ->  wake word (openWakeWord, local)  ->  you talk  ->  Whisper (local speech to text)
               ->  Claude Code in your project  or  a small local model for simple questions
@@ -22,7 +24,7 @@ Everything that listens and speaks runs on your Mac. Only the actual work goes t
 | "Hey Jarvis, now fix the header too" | keeps going in the same conversation |
 | "Hey Jarvis, merge pull request 12" | does the checks, then asks you "Merge PR twelve into main? Say yes or no." |
 | "Hey Jarvis, what's the capital of Peru?" | answered by the local model: free, about a second, never leaves your Mac |
-| "Hey Jarvis, brief me" | calendar, important email, open pull requests, then your top three actions for today |
+| "Hey Jarvis, brief me" | calendar, important email, yesterday's sales and site visits (optional), open pull requests, then your top three actions for today |
 | "Hey Jarvis, what's my top three?" | the ranked list. Anything you ignore for 3 days goes first until you do it or kill it |
 | "Hey Jarvis, done with number two" / "kill number three" | crosses it off, or drops it for good |
 | "Hey Jarvis, debrief me" | what got done today across your projects, and what's on tomorrow |
@@ -72,6 +74,9 @@ Two files hold everything personal. Both stay on your Mac (they're in `.gitignor
   it. "Hey Jarvis, remember that ..." adds to it.
 
 Behaviour settings (voice, wake sensitivity, models, the HUD look) are in `config.py`.
+
+The [guide](GUIDE.md#training-jarvis-to-know-you) walks through training it step by step: names it mishears,
+wake word sensitivity for your room, house rules, and correcting it out loud.
 
 ## Desktop backgrounds
 

@@ -16,3 +16,4 @@ NOTES.md
 .impeccable/
 actions.json
 actions.tmp
+.env

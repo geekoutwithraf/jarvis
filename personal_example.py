@@ -75,3 +75,15 @@ WALLPAPER_LOG = [           # the "System Log" panel on the wallpaper
 
 # ---- login item name (launchd). Change only if you already installed under another name.
 LAUNCH_LABEL = "com.jarvis.assistant"
+
+# ---- business numbers in the morning briefing (read-only; see business.py)
+# Put the keys in .env next to this file (it's in .gitignore), e.g.  MYSHOP_STRIPE_KEY=rk_live_...
+# BUSINESSES = [{
+#     "name": "My Shop",
+#     "stripe_key_env": "MYSHOP_STRIPE_KEY",   # restricted Stripe key with read access to PaymentIntents
+#     "cf_token_env": "MYSHOP_CF_TOKEN",       # Cloudflare API token: Account Analytics, Read
+#     "cf_account": "<your Cloudflare account id>",
+#     "host": "myshop.com",
+# }]
+BUSINESSES: list[dict] = []
+BUSINESS_DEMO = False   # True = made-up numbers, handy when you record a video of your briefing
