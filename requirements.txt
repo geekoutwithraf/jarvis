@@ -10,3 +10,4 @@ kokoro-onnx
 soundfile
 psutil
 pyobjc-framework-EventKit==13.0
+scikit-learn

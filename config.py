@@ -36,6 +36,8 @@ ACK_PHRASES = ["On it.", "Working on it.", "Right away.", "Give me a moment."]
 
 # ---- wake word + listening
 WAKE_THRESHOLD = 0.5        # raise if it triggers by accident, lower if it misses you
+VOICE_MATCH = True          # wake only for your voice, once ./train_voice.sh has made models/hey_jarvis_verifier.pkl
+VOICE_MATCH_THRESHOLD = 0.65 # used instead of WAKE_THRESHOLD while voice match is on
 WAKE_CHECK_MODEL = "mlx-community/whisper-base.en-mlx"  # small + fast: only has to hear "hey"
 REQUIRE_HEY = True          # answer "Hey Jarvis" only, not a bare "Jarvis" (Whisper checks for the "hey")
 END_SILENCE_SEC = 0.7       # pause length that means "I'm done talking"

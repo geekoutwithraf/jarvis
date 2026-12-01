@@ -904,7 +904,15 @@ def main() -> None:
 
     log("Loading models…")
     H.set(actions=A.hud_lines())
-    wake = Model(wakeword_models=["hey_jarvis"], inference_framework="onnx")
+    verifier = Path(__file__).resolve().parent / "models" / "hey_jarvis_verifier.pkl"
+    if C.VOICE_MATCH and verifier.exists():
+        wake = Model(wakeword_models=["hey_jarvis"], inference_framework="onnx",
+                     custom_verifier_models={"hey_jarvis": str(verifier)}, custom_verifier_threshold=0.3)
+        wake_threshold = C.VOICE_MATCH_THRESHOLD
+        log("voice match: on (wakes for your voice only)")
+    else:
+        wake = Model(wakeword_models=["hey_jarvis"], inference_framework="onnx")
+        wake_threshold = C.WAKE_THRESHOLD
     transcribe(np.zeros(SR, dtype=np.float32))  # warm Whisper
     if getattr(C, "REQUIRE_HEY", True):
         said_hey(np.zeros(SR, dtype=np.float32))  # load the small "hey" checker too
@@ -1153,7 +1161,7 @@ def main() -> None:
             preroll.append(f)
             wake_ring.append(f)
             score = wake.predict(f)["hey_jarvis"]
-            if score < C.WAKE_THRESHOLD or time.time() < cooldown_until:
+            if score < wake_threshold or time.time() < cooldown_until:
                 continue
             if getattr(C, "REQUIRE_HEY", True):
                 ok, said = said_hey(np.concatenate(list(wake_ring)).astype(np.float32) / 32768)

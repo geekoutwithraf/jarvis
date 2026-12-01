@@ -63,6 +63,8 @@ The installer creates a Python environment, downloads the wake word and voice mo
 if Ollama is installed, and sets Jarvis to start at login (skip that with `./install.sh --no-autostart`).
 Allow the macOS permissions it asks for (Microphone is the one it can't work without), then say **"Hey Jarvis"**.
 
+Then spend 5 minutes on **voice match** so it wakes for your voice only: `./train_voice.sh`.
+
 ## Make it yours
 
 Two files hold everything personal. Both stay on your Mac (they're in `.gitignore`):
@@ -96,7 +98,7 @@ To render the dashboard with your own launchers and city: `python3.13 wallpapers
 - Menu bar icon: `◎` idle, `◉` busy, `P` private mode, `◌` not running. Show/hide the HUD, restart, stop.
 - `./restart.sh` after changing settings. `./stop.sh` to stop until next login.
 - Watch it live: `./stop.sh && ./run.sh`. Logs: `logs/YYYY-MM-DD.log` (conversation), `logs/console.log` (errors).
-- Wakes by accident, or misses you? Raise or lower `WAKE_THRESHOLD` in `config.py`.
+- Wakes by accident? Run `./train_voice.sh`. Misses you? Lower `WAKE_THRESHOLD` (or `VOICE_MATCH_THRESHOLD`) in `config.py`.
 
 ## Built with
 

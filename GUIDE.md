@@ -103,7 +103,7 @@ send "yes" as the next request.
 ## Training Jarvis to know you
 
 Jarvis doesn't need a training run. It learns from two files and from what you tell it, and gets better every
-time you correct it. Do these in order; the first three take about fifteen minutes and make the biggest difference.
+time you correct it. Do these in order; the first three take about fifteen minutes and make the biggest difference, and voice match takes five more.
 
 ### 1. Tell it who you are (`personal.py`)
 Created by the installer from `personal_example.py`. Fill in:
@@ -139,18 +139,27 @@ Plain words, read on every request. Sections marked **LOCAL** also go to the sma
 - Check `logs/YYYY-MM-DD.log` after a day of use: every "heard:" line shows exactly what it understood.
   Anything it keeps getting wrong goes into `EXTRA_VOCAB` or a project's aliases.
 
-### 5. Tune the wake word to your room
+### 5. Voice match: wake for your voice only (5 minutes)
+Run `./train_voice.sh` in Terminal. You say "Hey Jarvis" 15 times after a beep, then read 10 short sentences.
+Jarvis also makes its own "not you" examples (other built-in voices, and its own voice, saying "Hey Jarvis"),
+trains a small voice check on top of the wake word, tests it on takes it didn't train on, and restarts.
+After that, the TV, a video, other people, or Jarvis's own voice saying "Hey Jarvis" shouldn't wake it.
+- Your recordings stay in `voice/` on your Mac. Re-run it after changing mic or room.
+- Misses you sometimes? Lower `VOICE_MATCH_THRESHOLD` in `config.py` (0.65 -> 0.5), or re-record somewhere quieter.
+- Turn it off with `VOICE_MATCH = False`.
+
+### 6. Tune the wake word to your room
 - Wakes up by accident (TV, other people)? Raise `WAKE_THRESHOLD` in `config.py` (0.5 -> 0.6 or 0.7).
 - Misses you? Lower it (0.5 -> 0.4), move the mic closer, or pick a better mic in System Settings > Sound > Input.
 - `REQUIRE_HEY = True` makes it answer "Hey Jarvis" only, not a bare "Jarvis" (fewer false wakes).
 - `END_SILENCE_SEC` is how long a pause means you're done talking. Raise it if Jarvis cuts you off mid-sentence.
 
-### 6. Give it your own tools and rules
+### 7. Give it your own tools and rules
 - `EXTRA_PROMPT`: extra instructions for Claude, in plain text ("my invoices are in ~/Documents/Invoices").
 - `EXTRA_ALLOWED_TOOLS`: commands Claude may run without asking, e.g. `"Bash(/path/to/my_script.py status)"`.
 - `EXTRA_WORK_WORDS`: words that should always go to Claude instead of the local model ("homework", "client").
 
-### 7. Connect your business (optional)
+### 8. Connect your business (optional)
 Add your shop to `BUSINESSES` in `personal.py` and your keys to `.env` (both stay on your Mac). The briefing
 then starts with yesterday's sales, the month so far against last month, and site visits. Details below.
 
@@ -216,6 +225,7 @@ All in `config.py`; run `./restart.sh` after changing one.
 | `LOCAL_MODEL` | `"gemma4:e4b"` | the local model (Ollama) for quick questions |
 | `KOKORO_VOICE` | `"bm_george"` | the voice (or say "use voice two") |
 | `WAKE_THRESHOLD` | `0.5` | wake word sensitivity |
+| `VOICE_MATCH` / `VOICE_MATCH_THRESHOLD` | `True` / `0.65` | wake for your voice only (after `./train_voice.sh`) |
 | `CLAUDE_5H_BUDGET_USD` | `10.0` | the HUD's five-hour spend meter; warns at 80% |
 | `SHOW_HUD` / `SHOW_MENUBAR` | `True` | the on-screen HUD and the menu bar icon |
 | `LIVE_WALLPAPER` | `True` | animated dashboard desktop background |
@@ -227,7 +237,7 @@ All in `config.py`; run `./restart.sh` after changing one.
 | Problem | Fix |
 |---|---|
 | Never hears "Hey Jarvis" | System Settings > Privacy & Security > Microphone: allow Python. Then lower `WAKE_THRESHOLD`. |
-| Wakes up on its own | Raise `WAKE_THRESHOLD`; keep `REQUIRE_HEY = True`. |
+| Wakes up on its own | Run `./train_voice.sh` (voice match). Or raise `WAKE_THRESHOLD`; keep `REQUIRE_HEY = True`. |
 | Hears the wrong words | Check the log, add the words to `EXTRA_VOCAB` or the project's aliases. |
 | Says a name wrong | Add it to `SAY_AS`. |
 | "Calendar: not available" | Privacy & Security > Calendars: allow Python. |
