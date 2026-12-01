@@ -144,6 +144,7 @@
 
   <!-- conversation (instead of news) -->
   <div class="p conv glow" style="left:1100px;top:300px;width:220px;height:330px;overflow:hidden">
+    <div id="top3" style="display:none;margin-bottom:12px"><div class="lbl" style="margin-bottom:6px">Today · Top 3</div><ol id="top3-list" class="mono" style="margin:0;padding-left:18px;font-size:12px;line-height:1.45;color:var(--ink)"></ol></div>
     <div class="lbl" style="margin-bottom:10px">Conversation</div>
     <div id="conv"></div>
   </div>
@@ -199,7 +200,13 @@ async function pollState() {
   $("brain").textContent = S.brain === "claude" ? "◆ Claude" : S.brain === "local" ? "◇ Local" : (S.private ? "◇ Private" : "◇ Ready");
   $("project").textContent = "project: " + (S.project || "—");
   if (S.usage) { $("use").textContent = S.usage.pct_5h + "%"; $("use-c").textContent = "$" + S.usage.cost_5h.toFixed(2) + " · " + S.usage.claude_today + " today"; }
-  const h = (S.history || []).slice(-7);
+  const acts = S.actions || [];
+  $("top3").style.display = acts.length ? "" : "none";
+  if ($("top3-list").dataset.v !== acts.join("|")) {
+    $("top3-list").dataset.v = acts.join("|"); $("top3-list").innerHTML = "";
+    for (const a of acts) { const li = document.createElement("li"); li.textContent = a; $("top3-list").append(li); }
+  }
+  const h = (S.history || []).slice(acts.length ? -4 : -7);
   $("conv").innerHTML = "";
   for (const m of h) {
     const d = document.createElement("div"); d.className = "row " + m.who;

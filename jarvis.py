@@ -30,6 +30,7 @@ import config as C
 import local_brain as L
 import hud_state as H
 import usage as U
+import actions as A
 import briefing as B
 import mac_calendar as MC
 import scheduler as S
@@ -580,6 +581,12 @@ class Brain:
             day = dt.date.today() + dt.timedelta(days=1 if "tomorrow" in low else 0)
             speak(MC.spoken(day))
             return
+        # ---- top 3 / accountability list ("what's my top three", "done with number two", "kill number three")
+        if (said := A.handle(text)) is not None:
+            log(f"actions: {said}")
+            H.set(actions=A.hud_lines())
+            speak(said)
+            return
         if L.DEBRIEF.search(text) and len(low.split()) <= 12:
             self._debrief()
             return
@@ -667,8 +674,10 @@ class Brain:
         log("briefing facts:\n" + facts)
         if self.private or time.time() < self.limited_until:
             speak("Claude isn't available, so I can't check your email. Here's the rest. "
-                  + facts.replace("\n- ", ". ").replace("\n", ". "))
+                  + facts.replace("\n- ", ". ").replace("\n", ". ") + " " + A.spoken_top())
             return
+        open_list = A.briefing_text()
+        log(open_list)
         now = dt.datetime.now().strftime("%A, %B %-d, %-I:%M %p")
         prompt = (
             f"{C.OWNER} asked for his briefing. It is {now}. Give one spoken briefing.\n"
@@ -682,8 +691,18 @@ class Brain:
             "3. Then the facts below, already checked for you (don't run gh yourself):\n"
             f"{facts}\n"
             "Mention pull requests briefly; if they are old and quiet, one short clause is enough.\n"
-            "Rules for this answer only: up to about 8 short spoken sentences, most important first, "
-            "no lists or markdown. Don't open, draft, send or change anything."
+            "If any check above failed, or a tool errors or returns nothing you can verify, say that part is "
+            "unavailable. Never estimate, round up, or fill in a number, name or fact you didn't actually read.\n"
+            f"4. {open_list}\n"
+            "5. End with his top three actions for today, ranked: first anything broken or blocking money, "
+            "customers or a client; then something that's working and deserves more of his time; then a slow "
+            "leak worth fixing. Any OVERDUE item above goes first, said plainly: how many days it has waited, "
+            "and that he should do it today or say kill it. Re-use an open item's wording when it's still the "
+            "right action. Each action is one concrete thing he can do today, not a goal.\n"
+            "Rules for this answer only: up to about 10 short spoken sentences, most important first, "
+            "no lists or markdown. Don't open, draft, send or change anything.\n"
+            "After the spoken part, add exactly one last line (Jarvis saves it and never reads it aloud):\n"
+            "ACTIONS: <first action, under 10 words> ;; <second> ;; <third>"
         )
         self.last_route = ("claude", time.time())
         self._start_claude(prompt, limit=1400, fresh=True)
@@ -826,6 +845,10 @@ class Brain:
             U.record("claude", result)
             H.set(usage=U.summary())
             reply = result.get("result") or "Done."
+            reply, top = A.take_from_reply(reply)
+            if top:
+                log(f"actions saved: {top}")
+                H.set(actions=A.hud_lines())
             self.answered.set()
             log(f"← claude {time.time()-t0:.0f}s, {result.get('num_turns')} turns")
             print("\n" + "─" * 60 + f"\n{reply}\n" + "─" * 60 + "\n", flush=True)
@@ -877,6 +900,7 @@ def main() -> None:
     from openwakeword.model import Model
 
     log("Loading models…")
+    H.set(actions=A.hud_lines())
     wake = Model(wakeword_models=["hey_jarvis"], inference_framework="onnx")
     transcribe(np.zeros(SR, dtype=np.float32))  # warm Whisper
     if getattr(C, "REQUIRE_HEY", True):

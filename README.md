@@ -22,7 +22,9 @@ Everything that listens and speaks runs on your Mac. Only the actual work goes t
 | "Hey Jarvis, now fix the header too" | keeps going in the same conversation |
 | "Hey Jarvis, merge pull request 12" | does the checks, then asks you "Merge PR twelve into main? Say yes or no." |
 | "Hey Jarvis, what's the capital of Peru?" | answered by the local model: free, about a second, never leaves your Mac |
-| "Hey Jarvis, brief me" | calendar, important email, open pull requests, in one short spoken briefing |
+| "Hey Jarvis, brief me" | calendar, important email, open pull requests, then your top three actions for today |
+| "Hey Jarvis, what's my top three?" | the ranked list. Anything you ignore for 3 days goes first until you do it or kill it |
+| "Hey Jarvis, done with number two" / "kill number three" | crosses it off, or drops it for good |
 | "Hey Jarvis, debrief me" | what got done today across your projects, and what's on tomorrow |
 | "Hey Jarvis, look at this" | takes a screenshot and answers about what's on your screen |
 | "Hey Jarvis, remind me at 3 to call the dentist" | spoken reminder; "every weekday at 9 ..." repeats |
@@ -36,6 +38,7 @@ Claude Code can read, edit, build and commit on its own. Anything risky (push, m
 or texts, posting) is blocked until **you say yes out loud** to that exact action. Some things are never done
 by voice, even with a yes: deleting files, force pushes, git reset, database migrations, `sudo`.
 The lists are in `config.py` (`ALLOWED_TOOLS`, `DISALLOWED_TOOLS`, `NEVER_BY_VOICE`).
+It never guesses a number: if a check fails, it says that part is unavailable.
 
 ## What you need
 
