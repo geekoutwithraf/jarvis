@@ -231,7 +231,10 @@ function ticks(r, n, len, w, a, rot, every = 0, bigLen = 0) {
 }
 
 function frame(now) {
-  const dt = Math.min(50, now - t0) / 1000; t0 = now;
+  // cap the frame rate: full-speed redraws took ~2 CPU cores and slowed Whisper (it shares the GPU)
+  const fps = S.stt ? 3 : S.state === "thinking" ? 12 : S.state === "idle" ? 12 : 30;
+  if (now - t0 < 1000 / fps - 2) { requestAnimationFrame(frame); return; }
+  const dt = Math.min(100, now - t0) / 1000; t0 = now;
   for (let i = 0; i < 3; i++) color[i] += (target[i] - color[i]) * Math.min(1, dt * 4);
   const st = S.state, live = st === "listening" || st === "followup";
   const speaking = st === "speaking", thinking = st === "thinking", off = st === "offline";

@@ -1187,8 +1187,11 @@ def main() -> None:
                 _listening.clear()
             wake.reset()
             preroll.clear()
-            H.set(state="thinking")
-            text = transcribe(audio)
+            H.set(state="thinking", stt=True)   # HUD nearly pauses so Whisper gets the GPU
+            try:
+                text = transcribe(audio)
+            finally:
+                H.set(stt=False)
             cooldown_until = time.time() + 1.0
             if not text:
                 log("(heard nothing)")
