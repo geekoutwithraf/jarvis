@@ -51,6 +51,13 @@ MIN_SPEECH_RMS = 0.012
 
 # ---- speech to text
 WHISPER_MODEL = "mlx-community/whisper-large-v3-turbo"
+# Short commands (about 3 s of talking) use the small model: ~0.15 s instead of ~2 s on an M3.
+# If it sounds unsure, or the first word usually leads into a name, the accurate model runs as well.
+FAST_STT_MODEL = "mlx-community/whisper-base.en-mlx"   # "" = always use WHISPER_MODEL
+FAST_STT_MAX_SEC = 3.0
+FAST_STT_MIN_LOGPROB = -0.5   # Whisper's confidence; lower = less sure
+FAST_STT_NAME_WORDS = {"text", "call", "email", "message", "remind", "tell", "ask", "reply", "send", "write",
+                       "facetime", "dm", "ping", "who", "play"}
 WHISPER_VOCAB = (
     "Jarvis, Claude, Claude Code, Supabase, Netlify, Cloudflare, GitHub, pull request, PR, "
     "deploy, commit, TypeScript, React, Ollama, Gemma, LinkedIn, Dice, Render, Composio, "

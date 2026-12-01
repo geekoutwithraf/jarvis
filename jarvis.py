@@ -203,6 +203,16 @@ def record_command(mic: Mic, preroll: list[np.ndarray], noise: float, grace: flo
 _whisper_lock = threading.Lock()
 
 
+def _voiced_sec(audio: np.ndarray) -> float:
+    """Seconds from the first to the last loud 30 ms frame: how long you actually talked."""
+    n = len(audio) // 480 * 480
+    if not n:
+        return 0.0
+    rms = np.sqrt((audio[:n].reshape(-1, 480) ** 2).mean(1))
+    v = np.where(rms > C.MIN_SPEECH_RMS)[0]
+    return 0.0 if not len(v) else (v[-1] - v[0] + 1) * 0.03
+
+
 def transcribe(audio: np.ndarray) -> str:
     import mlx_whisper
     try:
@@ -214,18 +224,34 @@ def transcribe(audio: np.ndarray) -> str:
     if len(audio) < SR * 0.3:
         return ""
 
+    def run(model: str) -> dict:
+        return mlx_whisper.transcribe(audio, path_or_hf_repo=model, language="en",
+                                      initial_prompt=C.WHISPER_VOCAB, condition_on_previous_text=False)
+
     with _whisper_lock:
         t0 = time.time()
-        r = mlx_whisper.transcribe(
-            audio, path_or_hf_repo=C.WHISPER_MODEL, language="en",
-            initial_prompt=C.WHISPER_VOCAB, condition_on_previous_text=False,
-        )
+        talk = _voiced_sec(audio)
+        used = "accurate"
+        r = None
+        # Short commands go to the small, fast model (already loaded for the "hey" check). If it sounds
+        # unsure, or the command usually leads into a name ("text Sam..."), the accurate one runs too.
+        if C.FAST_STT_MODEL and 0 < talk <= C.FAST_STT_MAX_SEC:
+            r = run(C.FAST_STT_MODEL)
+            conf = min((seg.get("avg_logprob", 0) for seg in r.get("segments", [])), default=-9)
+            first = (re.findall(r"[a-z']+", r.get("text", "").lower()) or [""])[0]
+            if conf < C.FAST_STT_MIN_LOGPROB or first in C.FAST_STT_NAME_WORDS or not r.get("text", "").strip():
+                log(f"(fast model unsure or a name may follow: {r.get('text', '').strip()[:60]!r}; checking with the accurate one)")
+                r = None
+            else:
+                used = "fast"
+        if r is None:
+            r = run(C.WHISPER_MODEL)
         try:   # MLX keeps a big GPU buffer cache after each run; hand it back so Ollama isn't starved
             import mlx.core as mx
             (mx.clear_cache if hasattr(mx, "clear_cache") else mx.metal.clear_cache)()
         except Exception:
             pass
-        log(f"(heard {len(audio)/SR:.1f}s of audio, transcribed in {time.time()-t0:.1f}s)")
+        log(f"(heard {len(audio)/SR:.1f}s of audio, {talk:.1f}s of talking, {used} model, transcribed in {time.time()-t0:.1f}s)")
     text = r.get("text", "").strip()
     # Whisper loops on noise: "pronto pronto pronto ..." -> drop it
     ws = re.findall(r"\w+", text.lower())
