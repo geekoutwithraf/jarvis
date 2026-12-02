@@ -75,6 +75,26 @@
   .btn:hover { background: var(--accent-soft); }
   .wordmark { font-size: 40px; font-weight: 700; letter-spacing: .6em; color: #f4fdff;
     text-shadow: 0 0 2px rgba(0,8,14,0.9), 0 0 12px var(--accent), 0 0 30px var(--accent); }
+
+  /* square layout (window about as tall as wide, e.g. for vertical videos): same panels on a 1200x1200 stage */
+  body.square #stage { width: 1200px; height: 1200px; }
+  body.square .days { left: 40px; right: 40px; }
+  body.square .days span { width: 30px; font-size: 15px; }
+  body.square #p-date  { left: 40px !important;  top: 72px !important; }
+  body.square #p-cpu   { left: 262px !important; top: 92px !important; }
+  body.square #p-use   { left: 446px !important; top: 96px !important; }
+  body.square #p-clock { left: 630px !important; top: 80px !important; }
+  body.square #p-wx    { left: 900px !important; top: 70px !important; width: 260px !important; }
+  body.square #p-l1    { left: 50px !important;  top: 330px !important; }
+  body.square #p-l2    { left: 50px !important;  top: 560px !important; }
+  body.square #p-core  { left: 300px !important; top: 300px !important; }
+  body.square #p-label { left: 300px !important; top: 840px !important; }
+  body.square #p-conv  { left: 860px !important; top: 640px !important; width: 300px !important; height: 280px !important; }
+  body.square #p-ram   { left: 40px !important;  top: 930px !important; }
+  body.square #p-disk  { left: 250px !important; top: 950px !important; width: 260px !important; }
+  body.square #p-bat   { left: 540px !important; top: 945px !important; }
+  body.square #p-net   { left: 740px !important; top: 960px !important; width: 420px !important; }
+  body.square #p-hint  { left: 0 !important; right: 0; text-align: center; bottom: 14px !important; }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 </style>
 </head>
@@ -85,22 +105,22 @@
   <div class="p hline" style="left:40px;right:40px;top:50px"></div>
 
   <!-- left column: date, cpu, memory, storage, power -->
-  <div class="p glow" style="left:40px;top:72px;width:200px;height:200px">
+  <div id="p-date" class="p glow" style="left:40px;top:72px;width:200px;height:200px">
     <canvas id="r-date" width="400" height="400" style="width:200px;height:200px"></canvas>
     <div class="ring"><div class="lbl" id="month">—</div><div class="val" id="dom" style="font-size:64px;line-height:1">--</div>
       <div class="lbl" id="dow" style="margin-top:4px">—</div></div>
   </div>
-  <div class="p glow" style="left:262px;top:96px;width:160px;height:160px">
+  <div id="p-cpu" class="p glow" style="left:262px;top:96px;width:160px;height:160px">
     <canvas id="r-cpu" width="320" height="320" style="width:160px;height:160px"></canvas>
     <div class="ring"><div class="lbl">CPU</div><div class="val" id="cpu" style="font-size:34px">--%</div>
       <div class="lbl mono" id="cores" style="font-size:11px;letter-spacing:.1em">—</div></div>
   </div>
-  <div class="p glow" style="left:120px;top:300px;width:180px;height:180px">
+  <div id="p-ram" class="p glow" style="left:120px;top:300px;width:180px;height:180px">
     <canvas id="r-ram" width="360" height="360" style="width:180px;height:180px"></canvas>
     <div class="ring"><div class="lbl">Memory</div><div class="val" id="ram" style="font-size:34px">--%</div>
       <div class="lbl mono" id="swap" style="font-size:11px;letter-spacing:.1em">swap --%</div></div>
   </div>
-  <div class="p glow" style="left:40px;top:510px;width:300px">
+  <div id="p-disk" class="p glow" style="left:40px;top:510px;width:300px">
     <div class="lbl">Storage</div>
     <div style="font-size:22px;margin-top:4px"><span class="val" id="disk-free">--</span> <span class="lbl" style="letter-spacing:.1em">GB free of <span id="disk-total">--</span></span></div>
     <div style="height:6px;background:rgba(255,255,255,.08);margin-top:8px"><div id="disk-bar" style="height:100%;width:0;background:var(--accent);box-shadow:0 0 10px var(--accent)"></div></div>
@@ -109,52 +129,52 @@
     <div class="lbl" style="margin-top:16px">Processes</div>
     <div class="val" id="procs" style="font-size:22px;margin-top:2px">—</div>
   </div>
-  <div class="p glow" style="left:60px;top:700px;width:160px;height:160px">
+  <div id="p-bat" class="p glow" style="left:60px;top:700px;width:160px;height:160px">
     <canvas id="r-bat" width="320" height="320" style="width:160px;height:160px"></canvas>
     <div class="ring"><div class="lbl">Power</div><div class="val" id="bat" style="font-size:30px">--%</div>
       <div class="lbl" id="plug" style="font-size:11px">—</div></div>
   </div>
 
   <!-- launchers, left of the dial -->
-  <div class="p launch glow" style="left:410px;top:300px">
+  <div id="p-l1" class="p launch glow" style="left:410px;top:300px">
     {{LAUNCH_1}}
   </div>
-  <div class="p launch glow" style="left:410px;top:640px">
+  <div id="p-l2" class="p launch glow" style="left:410px;top:640px">
     {{LAUNCH_2}}
   </div>
 
   <!-- the core -->
-  <div class="p" style="left:560px;top:150px;width:520px;height:520px">
+  <div id="p-core" class="p" style="left:560px;top:150px;width:520px;height:520px">
     <canvas id="core" width="1040" height="1040" style="width:520px;height:520px"></canvas>
     <div class="ring glow"><div class="wordmark" style="font-size:34px;margin-left:.6em">JARVIS</div>
       <div class="lbl" id="state" style="color:#f4fdff;font-size:15px;letter-spacing:.4em;text-shadow:0 0 2px #00080e,0 0 5px #00080e,0 0 12px rgba(0,8,14,.8),0 0 20px var(--accent)">standing by</div>
       <div class="lbl" id="brain" style="margin-top:6px;font-size:12px;color:#e6fbff;text-shadow:0 0 2px #00080e,0 0 5px #00080e">—</div></div>
   </div>
-  <div class="p glow" style="left:560px;top:700px;width:520px;text-align:center">
+  <div id="p-label" class="p glow" style="left:560px;top:700px;width:520px;text-align:center">
     <div class="lbl" style="letter-spacing:.5em">{{DASH_LABEL}}</div>
     <div class="lbl" id="project" style="margin-top:8px;color:var(--ink)">project: —</div>
   </div>
 
   <!-- clock + claude usage, top centre-right -->
-  <div class="p glow" style="left:470px;top:72px;width:150px;height:150px">
+  <div id="p-use" class="p glow" style="left:470px;top:72px;width:150px;height:150px">
     <canvas id="r-use" width="300" height="300" style="width:150px;height:150px"></canvas>
     <div class="ring"><div class="lbl" style="font-size:11px">Claude 5H</div><div class="val" id="use" style="font-size:28px">--%</div>
       <div class="lbl mono" id="use-c" style="font-size:11px;letter-spacing:.05em">$0.00</div></div>
   </div>
-  <div class="p glow" style="left:1020px;top:72px;width:180px;height:180px">
+  <div id="p-clock" class="p glow" style="left:1020px;top:72px;width:180px;height:180px">
     <canvas id="r-clock" width="360" height="360" style="width:180px;height:180px"></canvas>
     <div class="ring"><div class="val" id="time" style="font-size:40px">--:--</div><div class="lbl" id="ampm">—</div></div>
   </div>
 
   <!-- conversation (instead of news) -->
-  <div class="p conv glow" style="left:1100px;top:300px;width:220px;height:330px;overflow:hidden">
+  <div id="p-conv" class="p conv glow" style="left:1100px;top:300px;width:220px;height:330px;overflow:hidden">
     <div id="top3" style="display:none;margin-bottom:12px"><div class="lbl" style="margin-bottom:6px">Today · Top 3</div><ol id="top3-list" class="mono" style="margin:0;padding-left:0;list-style-position:inside;font-size:12px;line-height:1.45;color:var(--ink)"></ol></div>
     <div class="lbl" style="margin-bottom:10px">Conversation</div>
     <div id="conv"></div>
   </div>
 
   <!-- weather, right column -->
-  <div class="p glow" style="left:1350px;top:64px;width:220px">
+  <div id="p-wx" class="p glow" style="left:1350px;top:64px;width:220px">
     <div class="lbl">{{CITY}}</div>
     <div style="display:flex;align-items:center;gap:10px;margin-top:4px">
       <div class="val" id="w-temp" style="font-size:56px;line-height:1">--°</div><div id="w-icon"></div></div>
@@ -164,7 +184,7 @@
   </div>
 
   <!-- network, bottom -->
-  <div class="p glow" style="left:1100px;top:690px;width:470px">
+  <div id="p-net" class="p glow" style="left:1100px;top:690px;width:470px">
     <div style="display:flex;justify-content:space-between"><span class="lbl">Download</span><span class="val mono" id="down" style="font-size:13px">—</span></div>
     <canvas id="g-down" width="940" height="80" style="width:470px;height:40px;margin:4px 0 10px"></canvas>
     <div style="display:flex;justify-content:space-between"><span class="lbl">Upload</span><span class="val mono" id="up" style="font-size:13px">—</span></div>
@@ -172,7 +192,7 @@
   </div>
 
   <div class="p" style="right:30px;bottom:24px"><span class="btn glow" onclick="small()">MINIMIZE ▾</span></div>
-  <div class="p lbl" style="left:640px;bottom:24px;font-size:12px;letter-spacing:.18em;opacity:.8">Drag any edge to resize · "Hey Jarvis, minimize" · double-click · Esc</div>
+  <div id="p-hint" class="p lbl" style="left:640px;bottom:24px;font-size:12px;letter-spacing:.18em;opacity:.8">Drag any edge to resize · "Hey Jarvis, minimize" · double-click · Esc</div>
 </div>
 
 <script>
@@ -186,8 +206,11 @@ let S = { state: "offline", level: 0 }, SYS = null, color = [0, 214, 255], targe
 const downHist = new Array(120).fill(0), upHist = new Array(120).fill(0);
 
 function fit() {
-  const k = Math.min(innerWidth / 1600, innerHeight / 900);
-  $("stage").style.transform = `scale(${k}) translate(-800px, -450px)`;
+  const sq = innerWidth / innerHeight < 1.35;          // roughly square window: use the square layout
+  document.body.classList.toggle("square", sq);
+  const [w, h] = sq ? [1200, 1200] : [1600, 900];
+  const k = Math.min(innerWidth / w, innerHeight / h);
+  $("stage").style.transform = `scale(${k}) translate(${-w / 2}px, ${-h / 2}px)`;
 }
 addEventListener("resize", fit); fit();
 addEventListener("keydown", (e) => { if (e.key === "Escape") small(); });
