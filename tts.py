@@ -57,8 +57,27 @@ def _sentences(text: str) -> list[str]:
     return out
 
 
+CAPTURE_FLAG = Path(__file__).resolve().parent / "logs" / "record_voice"   # exists = keep a copy of every line spoken
+CAPTURE_DIR = Path(__file__).resolve().parent / "logs" / "voice_capture"
+
+
+def _capture(audio: np.ndarray, sr: int, started: float) -> None:
+    """For screen recordings: the mic doesn't hear the speakers, so save Jarvis's own audio with its start time."""
+    try:
+        import wave
+        CAPTURE_DIR.mkdir(parents=True, exist_ok=True)
+        with wave.open(str(CAPTURE_DIR / f"{started:.3f}_{sr}.wav"), "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
+            w.writeframes((np.clip(audio, -1, 1) * 32767).astype(np.int16).tobytes())
+    except Exception:  # noqa: BLE001 - never let a recording helper break speech
+        pass
+
+
 def _play(audio: np.ndarray, sr: int) -> None:
     block = sr // 20  # 50 ms
+    if CAPTURE_FLAG.exists():
+        import time as _t
+        _capture(audio, sr, _t.time())
     with sd.OutputStream(samplerate=sr, channels=1, dtype="float32") as out:
         for i in range(0, len(audio), block):
             if stop_flag.is_set():

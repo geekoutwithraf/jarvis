@@ -31,6 +31,7 @@ import local_brain as L
 import hud_state as H
 import usage as U
 import actions as A
+import weather as WX
 import briefing as B
 import mac_calendar as MC
 import scheduler as S
@@ -595,6 +596,10 @@ class Brain:
                 speak(f"Switched to {self.project}.")
                 return
             text = rest
+
+        # ---- weather, from the dashboard's own forecast (no Claude, never a guess)
+        if (said := WX.handle(text)) is not None:
+            log(f"weather: {said}"); speak(said); return
 
         # ---- reminders / recurring tasks ("remind me at 3 to...", "every morning at 8 brief me")
         if (said := S.handle(text)) is not None:
