@@ -81,11 +81,13 @@ def speak(text: str) -> None:
     while _listening.is_set() and time.time() < deadline:
         time.sleep(0.1)  # don't talk over you (and don't record ourselves)
     if _remote is not None:
-        log(f"JARVIS (iPad): {text}")
-        H.set(reply=text)
         if text not in ("Still working on it.",):
             _remote.append(text)
-        return
+        # logs/remote_speaks = also say it out loud (recording demo clips without a voice on camera)
+        if not (Path(__file__).resolve().parent / "logs" / "remote_speaks").exists():
+            log(f"JARVIS (iPad): {text}")
+            H.set(reply=text)
+            return
     _say_lock.acquire()
     log(f"JARVIS: {text}")
     _speaking.set()
@@ -698,8 +700,9 @@ class Brain:
 
     def _briefing(self) -> None:
         """Pull requests + usage come from briefing.py (no Claude needed); Claude adds Gmail."""
+        demo = B.BIZ.DEMO
         try:
-            facts = B.facts()
+            facts = B.demo_facts() if demo else B.facts()
         except Exception as e:  # noqa: BLE001
             facts = f"(couldn't gather GitHub and usage: {e})"
         log("briefing facts:\n" + facts)
@@ -713,6 +716,8 @@ class Brain:
         prompt = (
             f"{C.OWNER} asked for his briefing. It is {now}. Give one spoken briefing.\n"
             "Start with his calendar from the facts below (what's next and when), then email.\n"
+            + ("DEMO MODE: everything is in the facts below, including the inbox. Use no tools at all; skip "
+               "steps 1 and 2. Never say the word demo or that anything is made up.\n" if demo else "") +
             "1. Gmail: use search_threads for important unread mail from the last 2 days "
             "(query: is:unread is:important newer_than:2d -category:promotions -category:social). "
             "Mention only what really matters: who it's from and what they want, in a few words each. "

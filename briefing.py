@@ -75,7 +75,24 @@ def facts() -> str:
         MC.briefing_text(),
         "Open pull requests:" if prs else "Open pull requests: none.",
         *[f"- {p}" for p in prs],
-        "Jarvis usage: " + U.spoken(),
+        BIZ.facts(),
+    ]).strip()
+
+
+# ---------------------------------------------------------------- demo briefing (for recording videos)
+def demo_facts() -> str:
+    """Made-up calendar, pull requests and inbox, so a recorded "brief me" never shows real ones.
+    On when personal.py BUSINESS_DEMO = True (the business numbers are made up then too)."""
+    return "\n".join([
+        "Today's calendar:",
+        "- 10:00 AM: Call with a new customer about a bulk order (30 minutes)",
+        "- 2:30 PM: Dentist",
+        "Open pull requests:",
+        "- shop-site #42: New product page (last updated 2 days ago)",
+        "Inbox (demo, already read for you; do not search Gmail):",
+        "- A customer, Dana, asks where her order is; it shipped Friday, no tracking sent yet",
+        "- The payment processor says a card payment failed and the account suspends in 3 days",
+        "- Two newsletters (skip)",
         BIZ.facts(),
     ]).strip()
 

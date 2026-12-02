@@ -164,7 +164,7 @@ def _demo(b: dict) -> list[str]:
     y, n, m = r.randint(180, 900), r.randint(3, 14), r.randint(4000, 12000)
     return [f"{b['name']} sales: yesterday ${y:,} from {n} orders; this month so far ${m:,}, "
             f"up {r.randint(4, 30)}% on the same days last month. (Demo numbers.)",
-            f"{b['name']} site: {r.randint(60, 400)} visits yesterday. (Demo numbers.)"]
+            f"{b['name']} site visits: unavailable (Cloudflare didn't answer). (Demo: shows how a failed check is said.)"]
 
 
 def facts() -> str:
