@@ -54,7 +54,7 @@ It never guesses a number: if a check fails, it says that part is unavailable.
 ## Install
 
 ```bash
-git clone https://github.com/maldonador8/jarvis.git
+git clone https://github.com/geekoutwithraf/jarvis.git
 cd jarvis
 ./install.sh
 ```
