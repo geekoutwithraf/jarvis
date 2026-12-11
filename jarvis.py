@@ -1055,6 +1055,7 @@ def main() -> None:
 
     def notify(msg: str) -> None:
         P.notify(msg)
+        H.set(notice=[time.time(), msg])   # the Windows tray icon shows it as a notification
 
     def run_scheduled(item: dict, how: str) -> None:
         text = item["text"]

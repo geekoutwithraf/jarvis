@@ -17,12 +17,19 @@ jobs:
           python-version: "3.13"
       - name: Install (install.ps1)
         shell: powershell
-        run: powershell -ExecutionPolicy Bypass -File .\install.ps1
+        run: powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoAutostart
       - name: Voice, wake word and speech to text
         run: .\.venv\Scripts\python.exe -X utf8 tests\smoke.py
       - name: HUD window
         if: always()
         run: .\.venv\Scripts\python.exe -X utf8 tests\hud_shot.py
+      - name: Start at login + tray icon (install.ps1 again, with autostart)
+        if: always()
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File .\install.ps1
+      - name: Tray keeps Jarvis running; stop.bat / restart.bat
+        if: always()
+        run: .\.venv\Scripts\python.exe -X utf8 tests\tray_check.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -16,3 +16,5 @@ rumps==0.4.0; sys_platform == "darwin"
 # Windows
 faster-whisper>=1.1; sys_platform == "win32"
 mss; sys_platform == "win32"
+pystray; sys_platform == "win32"
+Pillow; sys_platform == "win32"

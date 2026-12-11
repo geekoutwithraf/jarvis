@@ -16,6 +16,8 @@ IS_MAC = sys.platform == "darwin"
 IS_WIN = sys.platform == "win32"
 DEVICE = "PC" if IS_WIN else "Mac"          # used in spoken lines: "everything stays on this PC"
 HERE = Path(__file__).resolve().parent
+MIC_SETTINGS = ("change it in Settings > System > Sound > Input" if IS_WIN
+                else "change it in System Settings > Sound > Input")
 VENV_PY = HERE / ".venv" / ("Scripts/python.exe" if IS_WIN else "bin/python")
 NO_WINDOW = 0x08000000 if IS_WIN else 0     # CREATE_NO_WINDOW: no console flashing up on Windows
 
@@ -137,9 +139,12 @@ def kill_script(name: str) -> None:
         subprocess.run(["pkill", "-f", name])
         return
     import psutil
+    me = psutil.Process()
+    # a venv python.exe on Windows is a launcher that runs the real Python as its child: skip our parents too
+    mine = {me.pid, *(p.pid for p in me.parents())}
     for p in psutil.process_iter(["pid", "cmdline"]):
         try:
-            if p.info["pid"] != os.getpid() and any(name in a for a in (p.info["cmdline"] or [])):
+            if p.info["pid"] not in mine and any(name in a for a in (p.info["cmdline"] or [])):
                 p.kill()
         except (psutil.Error, OSError):
             pass
@@ -161,3 +166,46 @@ def ollama_start() -> None:
     elif shutil.which("ollama"):
         subprocess.Popen(["ollama", "serve"], creationflags=NO_WINDOW,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+# ---------------------------------------------------------------- Windows: the tray keeps Jarvis running
+PYW = HERE / ".venv" / "Scripts" / "pythonw.exe"     # windowless Python (Windows)
+
+
+def play_wav(path: Path) -> None:
+    """Play a sound file and wait until it ends (voice training)."""
+    if IS_MAC:
+        subprocess.run(["afplay", str(path)], check=True)   # follows the current output device
+    else:
+        import winsound
+        winsound.PlaySound(str(path), winsound.SND_FILENAME)
+
+
+def stop_all() -> None:
+    """Windows: stop the tray icon, Jarvis and its HUD (the tray first, so it doesn't restart Jarvis)."""
+    for name in ("tray_win.py", "jarvis.py", "hud_win.py"):
+        kill_script(name)
+
+
+def start_tray() -> None:
+    """Windows: start the tray icon, which starts Jarvis and keeps it running."""
+    py = str(PYW if PYW.exists() else sys.executable)
+    subprocess.Popen([py, "-X", "utf8", str(HERE / "tray_win.py")], cwd=str(HERE),
+                     creationflags=0x00000008 | 0x00000200,   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+
+
+def stop_jarvis() -> None:
+    """Pause Jarvis (voice training needs the mic to itself)."""
+    if IS_MAC:
+        subprocess.run([str(HERE / "stop.sh")], capture_output=True)
+    else:
+        stop_all()
+
+
+def start_jarvis() -> None:
+    if IS_MAC:
+        subprocess.run([str(HERE / "restart.sh")], capture_output=True)
+    else:
+        stop_all()
+        start_tray()
