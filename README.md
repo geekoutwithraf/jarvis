@@ -61,6 +61,10 @@ It never guesses a number: if a check fails, it says that part is unavailable.
 
 ## Install
 
+**Easiest:** [download jarvis.zip](https://github.com/geekoutwithraf/jarvis/releases/latest/download/jarvis.zip), unzip it, open Terminal (Mac) or PowerShell (Windows)
+in the `jarvis` folder, and run the install line for your system below (skip the `git clone` and `cd` lines).
+If you use git, clone it instead:
+
 **Mac** (Terminal):
 
 ```bash
@@ -71,7 +75,7 @@ cd jarvis
 
 Allow the macOS permissions it asks for (Microphone is the one it can't work without).
 
-**Windows** (PowerShell). No git? Download the ZIP from the green **Code** button on GitHub and unzip it instead.
+**Windows** (PowerShell). No git? Use [jarvis.zip](https://github.com/geekoutwithraf/jarvis/releases/latest/download/jarvis.zip) from above instead.
 
 ```powershell
 git clone https://github.com/geekoutwithraf/jarvis.git
