@@ -1,4 +1,4 @@
-"""Jarvis's voice: Kokoro (free, local, natural) with macOS `say` as the fallback.
+"""Jarvis's voice: Kokoro (free, local, natural) with the system voice as the fallback.
 
 Sentences are generated one ahead while the previous one plays, so the first words
 start ~1 s after Jarvis decides what to say. While playing, the real loudness goes to
@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import queue
 import re
-import subprocess
 import threading
 from pathlib import Path
 
@@ -17,6 +16,7 @@ import numpy as np
 import sounddevice as sd
 
 import config as C
+import plat as P
 import hud_state as H
 
 MODELS = Path(__file__).resolve().parent / "models"
@@ -94,12 +94,12 @@ def say(text: str) -> None:
     for word, spoken in getattr(C, "SAY_AS", {}).items():  # whole-word respellings, e.g. Siobhan -> Shiv-awn
         text = re.sub(rf"\b{re.escape(word)}\b", spoken, text)
     if not C.USE_KOKORO:
-        subprocess.run(["say", "-v", C.VOICE, "-r", str(C.VOICE_RATE), text])
+        P.say_fallback(text, C.VOICE, C.VOICE_RATE)
         return
     try:
         k = _engine()
     except Exception:
-        subprocess.run(["say", "-v", C.VOICE, "-r", str(C.VOICE_RATE), text])
+        P.say_fallback(text, C.VOICE, C.VOICE_RATE)
         return
     q: "queue.Queue[tuple[np.ndarray, int] | None]" = queue.Queue(maxsize=2)
 
@@ -120,6 +120,6 @@ def say(text: str) -> None:
     threading.Thread(target=gen, daemon=True).start()
     while (item := q.get()) is not None:
         if item[0] is None:
-            subprocess.run(["say", "-v", C.VOICE, "-r", str(C.VOICE_RATE), text])
+            P.say_fallback(text, C.VOICE, C.VOICE_RATE)
             return
         _play(*item)

@@ -1,0 +1,32 @@
+# Installs Jarvis on a clean Windows machine with install.ps1, then checks voice -> wake word -> Whisper
+# (tests/smoke.py) and opens the HUD for screenshots (tests/hud_shot.py, saved as a download on the run page).
+name: Windows
+on:
+  push:
+    branches: [main, windows]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install (install.ps1)
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File .\install.ps1
+      - name: Voice, wake word and speech to text
+        run: .\.venv\Scripts\python.exe -X utf8 tests\smoke.py
+      - name: HUD window
+        if: always()
+        run: .\.venv\Scripts\python.exe -X utf8 tests\hud_shot.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screenshots
+          path: |
+            logs/*.png
+            logs/*.log

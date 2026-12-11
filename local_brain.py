@@ -14,6 +14,7 @@ import time
 import urllib.request
 
 import config as C
+import plat as P
 from pathlib import Path
 
 PROFILE_FILE = Path(__file__).resolve().parent / "profile.md"
@@ -101,7 +102,7 @@ def ollama_up() -> bool:
 def ensure_ollama() -> bool:
     if ollama_up():
         return True
-    subprocess.Popen(["open", "-g", "/Applications/Ollama.app"])  # -g: don't steal focus
+    P.ollama_start()
     for _ in range(30):
         time.sleep(1)
         if ollama_up():
@@ -137,7 +138,7 @@ def warm_local() -> None:
 
 
 def local_system_prompt() -> str:
-    now = dt.datetime.now().strftime("%A, %B %-d, %Y, %-I:%M %p")
+    now = P.now_str("%A, %B %-d, %Y, %-I:%M %p")
     prof = profile_for_local()
     block = ("What you know about " + C.OWNER + " and things he told you. These are true and override your training:\n"
              + prof + "\n") if prof else ""
@@ -220,4 +221,4 @@ def limit_reset(text: str) -> float:
 
 
 def say_time(epoch: float) -> str:
-    return dt.datetime.fromtimestamp(epoch).strftime("%-I:%M %p")
+    return P.ftime(dt.datetime.fromtimestamp(epoch), "%-I:%M %p")

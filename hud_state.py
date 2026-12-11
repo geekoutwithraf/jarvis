@@ -17,6 +17,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import plat as P
+
 PORT = 8765
 HUD_DIR = Path(__file__).resolve().parent / "hud"
 HTML = HUD_DIR / "hud.html"
@@ -59,7 +61,7 @@ def set(**kw) -> None:  # noqa: A001 - hud_state.set(state="thinking")
         for k in ("heard", "reply"):
             if kw.get(k) and kw[k] != _state.get(k):
                 history.append({"who": "you" if k == "heard" else "jarvis", "text": kw[k],
-                                "t": time.strftime("%-I:%M")})
+                                "t": P.now_str("%-I:%M")})
                 del history[:-8]
         _state.update(kw)
 
@@ -80,7 +82,7 @@ def system() -> dict:
         dt = max(0.1, now - _net["t"])
         _net["up"], _net["down"] = (io.bytes_sent - _net["sent"]) / dt, (io.bytes_recv - _net["recv"]) / dt
     _net.update(t=now, sent=io.bytes_sent, recv=io.bytes_recv)
-    vm, sw, disk = psutil.virtual_memory(), psutil.swap_memory(), psutil.disk_usage("/")
+    vm, sw, disk = psutil.virtual_memory(), psutil.swap_memory(), psutil.disk_usage(Path.home().anchor or "/")
     bat = psutil.sensors_battery()
     return {
         "cpu": psutil.cpu_percent(None), "cores": psutil.cpu_count(),
@@ -108,7 +110,9 @@ def _bg() -> str:
     try:
         import re
         m = re.search(r"^HUD_BG\s*=\s*[\"'](\w+)", (Path(__file__).parent / "config.py").read_text(), re.M)
-        return m.group(1) if m else "dark"
+        bg = m.group(1) if m else "dark"
+        # Windows windows can't be see-through, and the live wallpaper is Mac only: use the depth tunnel.
+        return "depth" if P.IS_WIN and bg in ("clear", "live") else bg
     except Exception:
         return "dark"
 
@@ -171,7 +175,7 @@ class _H(BaseHTTPRequestHandler):
         if self.path.startswith("/launch"):
             cmd = LAUNCH.get(self.rfile.read(n).decode().strip())
             if cmd:
-                subprocess.Popen(cmd)
+                P.launch(cmd)
             self.send_response(204 if cmd else 404)
             self.end_headers()
             return

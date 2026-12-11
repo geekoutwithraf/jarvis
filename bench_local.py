@@ -5,6 +5,7 @@ import time
 import urllib.request
 
 import config as C
+import plat as P
 
 QUESTIONS = [
     "What year is your training knowledge from? Just the year.",
@@ -16,7 +17,7 @@ QUESTIONS = [
     "Tell me a joke.",
     "What is 17 times 23?",
 ]
-SYSTEM = C.LOCAL_SYSTEM_PROMPT.format(now=time.strftime("%A, %B %-d, %Y"), facts="")
+SYSTEM = C.LOCAL_SYSTEM_PROMPT.format(now=P.now_str("%A, %B %-d, %Y"), facts="")
 
 
 def ask(model: str, q: str) -> tuple[str, float]:

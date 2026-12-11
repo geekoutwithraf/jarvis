@@ -47,7 +47,7 @@ BRIEFING_PEOPLE = ""
 # ---- HUD dashboard
 DASH_LABEL = "JARVIS · Systems"         # line under the big dial
 # Where the HUD opens: None = top-right of the main screen.
-# Or ("big" | "small", [x, top, width, height]) in macOS screen points.
+# Or ("big" | "small", [x, top, width, height]) in macOS screen points (Windows: screen pixels, top = from the top).
 HUD_HOME = None
 # Weather panel. Find your latitude/longitude on https://open-meteo.com (search your city).
 WEATHER = {"city": "New York, NY", "lat": 40.71, "lon": -74.01,
@@ -59,6 +59,16 @@ LAUNCHERS = [
     [("projects", "Projects", ["open", "~/Projects"]), ("vscode", "VS Code", ["open", "-a", "Visual Studio Code"]),
      ("terminal", "Terminal", ["open", "-a", "Terminal"]), ("claude", "Claude", ["open", "https://claude.ai"])],
 ]
+import sys as _sys
+if _sys.platform == "win32":   # Windows: explorer opens websites, folders and app links in their default app
+    LAUNCHERS = [
+        [("browser", "Browser", ["explorer", "https://www.google.com"]),
+         ("mail", "Mail", ["explorer", "https://mail.google.com"]),
+         ("calendar", "Calendar", ["explorer", "outlookcal:"]),
+         ("github", "GitHub", ["explorer", "https://github.com"])],
+        [("projects", "Projects", ["explorer", "~/Projects"]), ("vscode", "VS Code", ["cmd", "/c", "code"]),
+         ("terminal", "Terminal", ["cmd", "/c", "start", "powershell"]), ("claude", "Claude", ["explorer", "https://claude.ai"])],
+    ]
 
 # ---- wallpaper (wallpapers/dashboard_wallpaper.py)
 WALLPAPER_DAY_WORD = None   # word under the date instead of the weekday, None = the real weekday

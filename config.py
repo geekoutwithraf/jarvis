@@ -1,13 +1,16 @@
 """Jarvis settings. Edit freely; restart Jarvis to apply.
 Anything about YOU (names, accounts, places, projects) goes in personal.py, not here (see personal_example.py)."""
+import sys as _sys
 from pathlib import Path as _P
+
+import plat as _plat
 try:
     import personal as _me
 except ImportError:          # first run: blank defaults
     import personal_example as _me
 
 HERE = _P(__file__).resolve().parent
-PY = str(HERE / ".venv" / "bin" / "python")   # Jarvis's own Python, used in the tool commands below
+PY = _plat.posix(_plat.VENV_PY)   # Jarvis's own Python, used in the tool commands below
 OWNER = _me.OWNER or "the user"
 ADDRESS = _me.ADDRESS
 
@@ -16,7 +19,7 @@ SHOW_HUD = True
 SHOW_MENUBAR = True        # ◎ icon in the menu bar
 
 # ---- voice
-USE_KOKORO = True           # natural local voice (models/); False = macOS `say`
+USE_KOKORO = True           # natural local voice (models/); False = the system voice (macOS `say`, Windows SAPI)
 KOKORO_VOICE = "bm_george"  # British male: bm_george, bm_lewis, bm_daniel, bm_fable
 KOKORO_SPEED = 1.0
 # Dashboard background: "circuit" = glowing circuit traces (matches the wallpaper),
@@ -56,6 +59,10 @@ WHISPER_MODEL = "mlx-community/whisper-large-v3-turbo"
 FAST_STT_MODEL = "mlx-community/whisper-base.en-mlx"   # "" = always use WHISPER_MODEL
 FAST_STT_MAX_SEC = 3.0
 FAST_STT_MIN_LOGPROB = -0.5   # Whisper's confidence; lower = less sure
+if _plat.IS_WIN:   # faster-whisper names (stt.py). "auto" = large-v3-turbo with an Nvidia GPU, small.en on CPU
+    WAKE_CHECK_MODEL = "base.en"
+    WHISPER_MODEL = "auto"
+    FAST_STT_MODEL = "base.en"
 FAST_STT_NAME_WORDS = {"text", "call", "email", "message", "remind", "tell", "ask", "reply", "send", "write",
                        "facetime", "dm", "ping", "who", "play"}
 WHISPER_VOCAB = (
@@ -78,27 +85,15 @@ NEEDS_CONNECTORS = _re.compile(
 # Anthropic doesn't publish the plan's limit in dollars; this is a budget you pick. Warns at 80%.
 CLAUDE_5H_BUDGET_USD = 10.0
 
-VOICE_SYSTEM_PROMPT = """\
-You are Jarvis, {owner}'s voice assistant, running as Claude Code in the background.
-He is talking to you, not typing, and your final message is read aloud by a speech engine.
-- Personality: a composed British AI butler. Calm, precise, brief, with a light dry wit when it fits.
-  Address him as "{address}" now and then (not every sentence). Never gush, never use exclamation marks.
-- Do the work fully, then end with a short spoken summary: 1 to 3 plain sentences.
-- No markdown, bullet points, code, URLs, or file paths in the final message. Say "the header component", not "src/components/Header.tsx".
-- Numbers in words a person would say ("three files changed, build passes").
-- Speech-to-text can mangle names; infer the obvious meaning instead of asking.
+_OPEN_MAC = """\
 - You can open things on his Mac: `open https://...` for websites (his default browser), `open -a "App Name"`
   for apps, `open <path>` for files and folders. Just do it when he asks; no confirmation needed.
-- Risky actions (git push, merging or closing PRs, deploys, sending email or messages, publishing) are
-  blocked for you. Do every safe step first (checks, build, commit, switch to the right GitHub account),
-  then end your final message with exactly one extra line in this format:
-  CONFIRM: <short question to read aloud, e.g. Merge PR two forty-five into main> ||| <exact command>
-  Several commands: separate them with " ;; ". To send an email, put tool:<tool name> instead of a command.
-  Each command must be one plain command: no &&, no pipes, no cd (you are already in the project folder).
-  Jarvis will ask {owner} out loud; if he says yes you'll be resumed with permission to run exactly that.
-  Never put the command in the spoken part, and don't ask "want me to?" yourself; the CONFIRM line does that.
-- Deleting files, force pushes, git reset, and database migrations are never done by voice: explain what's
-  needed and leave it for him at the keyboard (show migration SQL on screen).
+"""
+_OPEN_WIN = """\
+- He is on Windows. Open things with `{py} {here}/open_tool.py <what>`: a website (https://...), a file or
+  folder path, or an app name (notepad, msedge, code, calc). Just do it when he asks; no confirmation needed.
+"""
+_POWERS_MAC = """\
 - You CAN operate other Mac apps with `{py} {here}/mac_ui.py`:
     menus <App>  |  menu <App> <Menu> <Item>  |  keys <App> cmd+n  |  type <App> <text>
     buttons <App>  |  click <App> <Button name>
@@ -112,7 +107,33 @@ He is talking to you, not typing, and your final message is read aloud by a spee
   Jarvis refuses it. Only say it was sent if the output starts with SENT.
 - Your own conversation log (what you heard and said today) is {here}/logs/<YYYY-MM-DD>.log.
   "The log" / "your log" means that file; open it with `open -a Console <path>`.
-- Never claim something worked (sent, deleted, pushed, opened) unless the command output shows it did.
+"""
+_POWERS_WIN = """\
+- If a command you need is blocked, NEVER tell him to type it himself. Put it on a CONFIRM line instead.
+- Texting and clicking around other apps aren't available on Windows yet; say so if he asks.
+- Your own conversation log (what you heard and said today) is {here}/logs/<YYYY-MM-DD>.log.
+  "The log" / "your log" means that file; open it with `{py} {here}/open_tool.py <path>`.
+"""
+VOICE_SYSTEM_PROMPT = """\
+You are Jarvis, {owner}'s voice assistant, running as Claude Code in the background.
+He is talking to you, not typing, and your final message is read aloud by a speech engine.
+- Personality: a composed British AI butler. Calm, precise, brief, with a light dry wit when it fits.
+  Address him as "{address}" now and then (not every sentence). Never gush, never use exclamation marks.
+- Do the work fully, then end with a short spoken summary: 1 to 3 plain sentences.
+- No markdown, bullet points, code, URLs, or file paths in the final message. Say "the header component", not "src/components/Header.tsx".
+- Numbers in words a person would say ("three files changed, build passes").
+- Speech-to-text can mangle names; infer the obvious meaning instead of asking.
+{open_how}- Risky actions (git push, merging or closing PRs, deploys, sending email or messages, publishing) are
+  blocked for you. Do every safe step first (checks, build, commit, switch to the right GitHub account),
+  then end your final message with exactly one extra line in this format:
+  CONFIRM: <short question to read aloud, e.g. Merge PR two forty-five into main> ||| <exact command>
+  Several commands: separate them with " ;; ". To send an email, put tool:<tool name> instead of a command.
+  Each command must be one plain command: no &&, no pipes, no cd (you are already in the project folder).
+  Jarvis will ask {owner} out loud; if he says yes you'll be resumed with permission to run exactly that.
+  Never put the command in the spoken part, and don't ask "want me to?" yourself; the CONFIRM line does that.
+- Deleting files, force pushes, git reset, and database migrations are never done by voice: explain what's
+  needed and leave it for him at the keyboard (show migration SQL on screen).
+{device_powers}- Never claim something worked (sent, deleted, pushed, opened) unless the command output shows it did.
 - Numbers and facts: say only what a tool output, file or email actually showed. If a check fails or you
   can't verify something, say it's unavailable. Never estimate or make up a figure, date or name.
 - Email = his Gmail{gmail} (Claude's Gmail connector). Search and read freely. Replying: use the person's MOST RECENT thread,
@@ -124,8 +145,11 @@ He is talking to you, not typing, and your final message is read aloud by a spee
   If the person isn't found in Gmail, say so; they may be in his Messages app instead.
 {extra}- If something is ambiguous and risky, ask one short question instead of guessing.
 """
+_OPEN_MAC, _OPEN_WIN, _POWERS_MAC, _POWERS_WIN = (
+    t.format(py=PY, here=_plat.posix(HERE)) for t in (_OPEN_MAC, _OPEN_WIN, _POWERS_MAC, _POWERS_WIN))
 VOICE_SYSTEM_PROMPT = VOICE_SYSTEM_PROMPT.format(
-    owner=OWNER, address=ADDRESS, py=PY, here=HERE,
+    owner=OWNER, address=ADDRESS, py=PY, here=_plat.posix(HERE),
+    open_how=_OPEN_WIN if _plat.IS_WIN else _OPEN_MAC, device_powers=_POWERS_WIN if _plat.IS_WIN else _POWERS_MAC,
     gmail=f", {_me.GMAIL_ADDRESS}" if _me.GMAIL_ADDRESS else "", extra=_me.EXTRA_PROMPT)
 
 # Pre-approved so headless Claude can actually work (no permission prompts in -p mode).
@@ -143,9 +167,6 @@ ALLOWED_TOOLS = [
     "mcp__claude_ai_Gmail__get_message", "mcp__claude_ai_Gmail__list_labels",
     "mcp__claude_ai_Gmail__list_drafts", "mcp__claude_ai_Gmail__get_draft",
     "mcp__claude_ai_Gmail__create_draft", "mcp__claude_ai_Gmail__update_draft",
-    f"Bash({PY} {HERE}/messages_tool.py find:*)",  # look up a contact (sending needs a spoken yes)
-    "Bash(open:*)",  # open websites, apps, files, folders on the Mac
-    f"Bash({PY} {HERE}/mac_ui.py:*)",  # operate other apps (risky clicks refuse themselves without a spoken yes)
     "Bash(gh auth status:*)", "Bash(gh auth switch:*)", "Bash(git fetch:*)", "Bash(git pull:*)",
     "Bash(gh repo view:*)", "Bash(gh workflow list:*)", "Bash(gh pr status:*)", "Bash(gh release list:*)",
     "Skill",  # specialist know-how from your installed Claude Code skills
@@ -158,7 +179,13 @@ ALLOWED_TOOLS = [
     "mcp__playwright__browser_console_messages", "mcp__playwright__browser_wait_for",
     # Composio (LinkedIn): look up tools freely; executing (posting) only via tool:... CONFIRM
     "mcp__composio__COMPOSIO_SEARCH_TOOLS", "mcp__composio__COMPOSIO_GET_TOOL_SCHEMAS",
-] + list(_me.EXTRA_ALLOWED_TOOLS)
+] + ([
+    f"Bash({PY} {HERE}/messages_tool.py find:*)",  # look up a contact (sending needs a spoken yes)
+    "Bash(open:*)",  # open websites, apps, files, folders on the Mac
+    f"Bash({PY} {HERE}/mac_ui.py:*)",  # operate other apps (risky clicks refuse themselves without a spoken yes)
+] if _plat.IS_MAC else [
+    f"Bash({PY} {_plat.posix(HERE)}/open_tool.py:*)",  # open websites, apps, files, folders on the PC
+]) + list(_me.EXTRA_ALLOWED_TOOLS)
 # Blocked unless you say "yes" out loud to that exact command (step 2).
 DISALLOWED_TOOLS = [
     "Bash(git push:*)", "Bash(rm:*)", "Bash(git reset:*)", "Bash(git clean:*)",
@@ -186,7 +213,8 @@ DEFAULT_PROJECT = next(iter(PROJECTS))
 # Claude Code's long-term memory for the projects folder (one note per fact, MEMORY.md = index).
 # Its index goes into every Claude request; Claude opens a note when it needs the details.
 _root = str(_P(_me.PROJECTS_ROOT).expanduser().resolve())
-MEMORY_DIR = _P.home() / ".claude/projects" / _root.replace("/", "-") / "memory"
+MEMORY_DIR = _P.home() / ".claude/projects" / (_re.sub(r"[^A-Za-z0-9]", "-", _root) if _plat.IS_WIN
+                                                else _root.replace("/", "-")) / "memory"
 
 # ---- step 3: local model (Ollama) + router
 OLLAMA_URL = "http://localhost:11434"
@@ -196,7 +224,7 @@ LOCAL_MAX_WORDS = 30             # longer requests go to Claude
 FOLLOW_UP_SEC = 120              # "and what about..." goes to whoever answered last
 LIMIT_FALLBACK_MIN = 30          # if Claude's limit message has no reset time
 LOCAL_SYSTEM_PROMPT = """\
-You are Jarvis, {owner}'s voice assistant, answering from a small model running on his Mac.
+You are Jarvis, {owner}'s voice assistant, answering from a small model running on his {device}.
 Your reply is read aloud. Speak like a composed British AI butler: calm, brief, a touch of dry wit, "{address}" now and then. Answer in 1 to 3 short plain sentences. No markdown, lists, code, or URLs.
 Write numbers the way a person says them.
 His words come through speech-to-text and are sometimes misheard ("accord" for "quart", "get hub" for
@@ -212,7 +240,8 @@ Right now it is {now}.
 Only if you truly can't answer (it needs his files, projects, email, the internet, or recent events)
 say so in one sentence and tell him to say "ask Claude". Never mention Claude otherwise.
 """
-LOCAL_SYSTEM_PROMPT = LOCAL_SYSTEM_PROMPT.replace("{owner}", OWNER).replace("{address}", ADDRESS)
+LOCAL_SYSTEM_PROMPT = (LOCAL_SYSTEM_PROMPT.replace("{owner}", OWNER).replace("{address}", ADDRESS)
+                       .replace("{device}", _plat.DEVICE))
 # Any of these words sends a request to Claude (it can do the work); plain questions go local.
 WORK_WORDS = [
     "pr", "prs", "pull request", "pull requests", "commit", "commits", "push", "merge", "deploy", "branch",

@@ -1,10 +1,10 @@
 """Jarvis v1 — wake word -> Whisper -> Claude Code (headless) -> spoken reply.
 
-Everything except the Claude call runs locally on the Mac:
+Everything except the Claude call runs locally on the Mac or Windows PC:
   wake word  : openWakeWord "hey_jarvis" (onnx)
-  speech->text: mlx-whisper large-v3-turbo (Apple Silicon)
+  speech->text: Whisper (mlx-whisper on Apple Silicon, faster-whisper on Windows; see stt.py)
   brain      : `claude -p` on the user's Claude subscription
-  voice      : macOS `say` (Daniel Enhanced)
+  voice      : Kokoro (local), system voice as the fallback
 """
 
 from __future__ import annotations
@@ -27,6 +27,8 @@ import numpy as np
 import sounddevice as sd
 
 import config as C
+import plat as P
+import stt
 import local_brain as L
 import hud_state as H
 import usage as U
@@ -58,8 +60,7 @@ def log(msg: str) -> None:
 def chime(kind: str = "listen") -> None:
     if _remote is not None:
         return
-    sound = {"listen": "Tink", "followup": "Pop", "working": "Bottle", "done": "Glass", "error": "Basso"}[kind]
-    subprocess.Popen(["afplay", f"/System/Library/Sounds/{sound}.aiff"])
+    P.chime(kind)
 
 
 _speaking = threading.Event()
@@ -217,19 +218,11 @@ def _voiced_sec(audio: np.ndarray) -> float:
 
 
 def transcribe(audio: np.ndarray) -> str:
-    import mlx_whisper
-    try:
-        import mlx.core as mx
-        (mx.set_cache_limit if hasattr(mx, "set_cache_limit") else mx.metal.set_cache_limit)(256 * 2**20)
-    except Exception:
-        pass
-
     if len(audio) < SR * 0.3:
         return ""
 
     def run(model: str) -> dict:
-        return mlx_whisper.transcribe(audio, path_or_hf_repo=model, language="en",
-                                      initial_prompt=C.WHISPER_VOCAB, condition_on_previous_text=False)
+        return stt.transcribe(audio, model, C.WHISPER_VOCAB)
 
     with _whisper_lock:
         t0 = time.time()
@@ -249,11 +242,7 @@ def transcribe(audio: np.ndarray) -> str:
                 used = "fast"
         if r is None:
             r = run(C.WHISPER_MODEL)
-        try:   # MLX keeps a big GPU buffer cache after each run; hand it back so Ollama isn't starved
-            import mlx.core as mx
-            (mx.clear_cache if hasattr(mx, "clear_cache") else mx.metal.clear_cache)()
-        except Exception:
-            pass
+        stt.free_memory()   # MLX keeps a big GPU buffer cache after each run; hand it back so Ollama isn't starved
         log(f"(heard {len(audio)/SR:.1f}s of audio, {talk:.1f}s of talking, {used} model, transcribed in {time.time()-t0:.1f}s)")
     text = r.get("text", "").strip()
     # Whisper loops on noise: "pronto pronto pronto ..." -> drop it
@@ -283,10 +272,8 @@ HEY = re.compile(r"hey|hay|hei|heh|hi|hiya")
 def said_hey(audio: np.ndarray) -> tuple[bool, str]:
     """The wake model also fires on a bare "Jarvis" (and on "I told Jarvis"). Check the last
     couple of seconds for "hey" before answering. No vocabulary prompt: it would invent the word."""
-    import mlx_whisper
     with _whisper_lock:
-        r = mlx_whisper.transcribe(audio, path_or_hf_repo=getattr(C, "WAKE_CHECK_MODEL", C.WHISPER_MODEL),
-                                   language="en", condition_on_previous_text=False)
+        r = stt.transcribe(audio, getattr(C, "WAKE_CHECK_MODEL", C.WHISPER_MODEL))
     text = r.get("text", "").strip()
     # "Hey Jarvis" ends the clip, so the hey must sit in the last 3 words, right before the name.
     # Speech that merely contains "hey"/"hi" earlier (a video, a call) no longer counts.
@@ -406,8 +393,7 @@ def snap_screen() -> str | None:
     """Silent screenshot of all displays' main one -> path (keeps the last 20)."""
     SCREENS_DIR.mkdir(parents=True, exist_ok=True)
     path = SCREENS_DIR / time.strftime("screen-%Y%m%d-%H%M%S.png")
-    r = subprocess.run(["screencapture", "-x", "-m", "-t", "png", str(path)], capture_output=True)
-    if r.returncode or not path.exists():
+    if not P.screenshot(path):
         return None
     for old in sorted(SCREENS_DIR.glob("screen-*.png"))[:-20]:
         old.unlink(missing_ok=True)
@@ -556,15 +542,15 @@ class Brain:
             speak(f"We're in {self.project}.")
             return
         if re.fullmatch(r"what time is it|what's the time|time", low):
-            speak(dt.datetime.now().strftime("It's %-I:%M %p."))
+            speak(P.now_str("It's %-I:%M %p."))
             return
         if re.fullmatch(r"(open|show)( up)?( the| a)? terminal( window)?( here| for me)?( please)?", low):
-            subprocess.run(["open", "-a", "Terminal", str(self.cwd)])
+            P.open_terminal(self.cwd)
             speak(f"Terminal is open in {self.project}.")
             return
         if re.fullmatch(r"(turn on |go |enable )?private( mode)?( on)?|go private|private mode please", low):
             self.private = True
-            speak("Private mode on. Everything stays on this Mac, and I can't change files until you turn it off.")
+            speak(f"Private mode on. Everything stays on this {P.DEVICE}, and I can't change files until you turn it off.")
             return
         if re.fullmatch(r"(turn off |disable |exit |leave )?private( mode)? off|(turn off|disable|exit|leave) private( mode)?|go public", low):
             self.private = False
@@ -583,7 +569,7 @@ class Brain:
             return
         if len(low.split()) <= 12 and (re.search(r"\b(show|open|see|pull up|bring up)\b.*\b(log|logs|transcript)\b", low)
                                        or re.search(r"\bshoulder logs?\b", low)):
-            subprocess.run(["open", "-a", "Console", str(LOG_DIR / f"{dt.date.today()}.log")])
+            P.open_log(LOG_DIR / f"{dt.date.today()}.log")
             speak("Here's today's log.")
             return
         if low in {"go to sleep", "goodbye jarvis", "shut down", "quit"}:
@@ -712,7 +698,7 @@ class Brain:
             return
         open_list = A.briefing_text()
         log(open_list)
-        now = dt.datetime.now().strftime("%A, %B %-d, %-I:%M %p")
+        now = P.now_str("%A, %B %-d, %-I:%M %p")
         prompt = (
             f"{C.OWNER} asked for his briefing. It is {now}. Give one spoken briefing.\n"
             "Start with his calendar from the facts below (what's next and when), then email.\n"
@@ -756,7 +742,7 @@ class Brain:
         if self.private or time.time() < self.limited_until:
             speak("Claude isn't available, so here's the raw list. " + facts.replace("\n- ", ". ").replace("\n", ". "))
             return
-        now = dt.datetime.now().strftime("%A, %B %-d, %-I:%M %p")
+        now = P.now_str("%A, %B %-d, %-I:%M %p")
         prompt = (
             f"{C.OWNER} asked for his evening debrief. It is {now}. Everything you need is below; "
             "don't run any tools.\n"
@@ -830,7 +816,7 @@ class Brain:
         slow.start()
         allow, deny = grant(granted) if granted else (C.ALLOWED_TOOLS, C.DISALLOWED_TOOLS)
         cmd = [
-            "claude", "-p", text,
+            P.claude_bin(), "-p", text,
             "--model", model or C.CLAUDE_MODEL,
             "--output-format", "json",
             "--permission-mode", "acceptEdits",
@@ -855,6 +841,7 @@ class Brain:
         try:
             self.proc = subprocess.Popen(
                 cmd, cwd=self.cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                encoding="utf-8", errors="replace", creationflags=P.NO_WINDOW,
             )
             out, err = self.proc.communicate(timeout=C.CLAUDE_TIMEOUT_SEC)
             if self.cancelled:
@@ -979,25 +966,27 @@ def main() -> None:
 
     R.serve(ask_remote)
     hud_proc = None
-    subprocess.run(["pkill", "-f", str(HERE / "hud.py")])  # never two HUDs
-    if not (Path.home() / f"Library/LaunchAgents/{C._me.LAUNCH_LABEL}.menubar.plist").exists():
+    hud_script = HERE / ("hud_win.py" if P.IS_WIN else "hud.py")
+    P.kill_script(str(hud_script) if P.IS_MAC else hud_script.name)  # never two HUDs
+    if P.IS_MAC and not (Path.home() / f"Library/LaunchAgents/{C._me.LAUNCH_LABEL}.menubar.plist").exists():
         subprocess.run(["pkill", "-f", str(HERE / "menubar.py")])  # old setup: icon was a child of Jarvis
 
     def start_hud():
         H.set(hud_visible=True, hud_started=time.time())
         hud_log = open(HERE / "logs" / "hud.log", "a")
-        return subprocess.Popen([sys.executable, str(HERE / "hud.py")], stdout=hud_log, stderr=hud_log)
+        return subprocess.Popen([sys.executable, str(hud_script)], stdout=hud_log, stderr=hud_log)
 
     if C.SHOW_HUD:
         hud_proc = start_hud()
     else:
         H.set(hud_visible=False)
-    subprocess.run(["pkill", "-f", "live_wallpaper.py"])  # catches copies started with a relative path too
-    if getattr(C, "LIVE_WALLPAPER", False):
+    if P.IS_MAC:
+        subprocess.run(["pkill", "-f", "live_wallpaper.py"])  # catches copies started with a relative path too
+    if P.IS_MAC and getattr(C, "LIVE_WALLPAPER", False):     # Mac only: desktop-level windows
         wall_log = open(HERE / "logs" / "live_wallpaper.log", "a")
         subprocess.Popen([sys.executable, str(HERE / "live_wallpaper.py")], stdout=wall_log, stderr=wall_log)
     menubar_agent = Path.home() / f"Library/LaunchAgents/{C._me.LAUNCH_LABEL}.menubar.plist"
-    if C.SHOW_MENUBAR and not menubar_agent.exists():   # the icon normally runs on its own (survives Stop)
+    if P.IS_MAC and C.SHOW_MENUBAR and not menubar_agent.exists():   # Windows tray icon: coming   # the icon normally runs on its own (survives Stop)
         subprocess.Popen([sys.executable, str(HERE / "menubar.py")],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -1019,7 +1008,7 @@ def main() -> None:
                 hud_proc.wait(timeout=5)
             hud_proc = start_hud()
         elif cmd == "open_log":
-            subprocess.run(["open", "-a", "Console", str(LOG_DIR / f"{dt.date.today()}.log")])
+            P.open_log(LOG_DIR / f"{dt.date.today()}.log")
     def hud_watchdog():
         """The page pings /beat every 2 s while it draws. Silent for 20 s = blank window: restart the HUD."""
         while True:
@@ -1061,11 +1050,11 @@ def main() -> None:
         ok = MC.ensure_access()   # first run: macOS shows the Allow prompt for Calendars
         log(f"calendar access: {'yes' if ok else 'NO (System Settings > Privacy & Security > Calendars)'}")
 
-    threading.Thread(target=calendar_access, daemon=True).start()
+    if P.IS_MAC:   # Windows: no calendar source yet
+        threading.Thread(target=calendar_access, daemon=True).start()
 
     def notify(msg: str) -> None:
-        msg = msg.replace('"', "'").replace("\\", "")
-        subprocess.Popen(["osascript", "-e", f'display notification "{msg}" with title "Jarvis"'])
+        P.notify(msg)
 
     def run_scheduled(item: dict, how: str) -> None:
         text = item["text"]
@@ -1076,7 +1065,7 @@ def main() -> None:
             chime("followup")
             if how == "late":
                 at = S.say_time(dt.datetime.fromtimestamp(item["at"]))
-                speak(f"A reminder from {at}, while the Mac was asleep: {what}.")
+                speak(f"A reminder from {at}, while the {P.DEVICE} was asleep: {what}.")
             else:
                 speak(f"Reminder, sir. {what[0].upper() + what[1:]}.")
             return

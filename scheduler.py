@@ -18,6 +18,8 @@ import re
 import threading
 from pathlib import Path
 
+import plat as P
+
 FILE = Path(__file__).resolve().parent / "schedule.json"
 TASK_GRACE = dt.timedelta(hours=2)   # Mac asleep at 8, awake at 9:30: still run; later than 2 h: skip today
 DEFAULT = [{"id": 1, "kind": "task", "text": "brief me", "time": "08:00", "days": [0, 1, 2, 3, 4, 5, 6]}]
@@ -135,12 +137,12 @@ def say_time(d: dt.datetime) -> str:
     now = dt.datetime.now()
     day = "" if d.date() == now.date() else "tomorrow at " if d.date() == now.date() + dt.timedelta(days=1) \
         else d.strftime("%A at ")
-    return day + d.strftime("%-I:%M %p").replace(":00 ", " ")
+    return day + P.ftime(d, "%-I:%M %p").replace(":00 ", " ")
 
 
 def _hm(s: str) -> str:
     h, m = map(int, s.split(":"))
-    return dt.time(h, m).strftime("%-I:%M %p").replace(":00 ", " ")
+    return P.ftime(dt.time(h, m), "%-I:%M %p").replace(":00 ", " ")
 
 
 def _days_said(days: list[int]) -> str:

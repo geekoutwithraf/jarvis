@@ -8,8 +8,13 @@ from __future__ import annotations
 import datetime as dt
 import threading
 
-import EventKit
-from Foundation import NSDate
+try:                       # macOS only; on Windows the calendar reads as "not connected"
+    import EventKit
+    from Foundation import NSDate
+except ImportError:
+    EventKit = None
+
+import plat as P
 
 SKIP_CALENDARS = {"Siri Suggestions", "Scheduled Reminders", "Found in Natural Language"}
 FULL_ACCESS = 3   # EKAuthorizationStatusFullAccess
@@ -26,6 +31,8 @@ def _status() -> int:
 def ensure_access(ask: bool = True) -> bool:
     """True when Jarvis can read the calendar. Asks macOS once (the Allow prompt) if never asked."""
     global _store
+    if EventKit is None:
+        return False
     with _lock:
         if _store is None:
             _store = EventKit.EKEventStore.alloc().init()
@@ -47,6 +54,8 @@ def ensure_access(ask: bool = True) -> bool:
 
 
 def events(start: dt.datetime, end: dt.datetime) -> list[dict]:
+    if EventKit is None:
+        return []
     if not ensure_access(ask=False):
         raise PermissionError("no Calendars access")
     pred = _store.predicateForEventsWithStartDate_endDate_calendars_(
@@ -76,7 +85,7 @@ def events(start: dt.datetime, end: dt.datetime) -> list[dict]:
 
 
 def _t(d: dt.datetime) -> str:
-    return d.strftime("%-I:%M %p").replace(":00 ", " ")
+    return P.ftime(d, "%-I:%M %p").replace(":00 ", " ")
 
 
 def day_lines(day: dt.date, from_now: bool = False) -> list[str]:
@@ -95,6 +104,8 @@ def day_lines(day: dt.date, from_now: bool = False) -> list[str]:
 
 def briefing_text() -> str:
     """Rest of today; after 5 PM also tomorrow."""
+    if EventKit is None:
+        return "Calendar: not connected on this computer yet."
     try:
         today = day_lines(dt.date.today(), from_now=True)
         parts = ["Calendar, rest of today:" if today else "Calendar, rest of today: nothing scheduled."]
@@ -113,6 +124,8 @@ def briefing_text() -> str:
 
 def spoken(day: dt.date) -> str:
     """For "what's on my calendar today/tomorrow"."""
+    if EventKit is None:
+        return "I can't read your calendar on Windows yet, sir."
     is_today = day == dt.date.today()
     name = "today" if is_today else "tomorrow" if day == dt.date.today() + dt.timedelta(days=1) else day.strftime("%A")
     try:
