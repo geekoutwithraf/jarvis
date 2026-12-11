@@ -27,12 +27,18 @@ def _mlx(audio: np.ndarray, model: str, prompt: str | None) -> dict:
                                   condition_on_previous_text=False, **kw)
 
 
+_gpu_ok: bool | None = None   # None = not checked yet; False after a GPU failure (missing CUDA/cuDNN DLLs)
+
+
 def _gpu() -> bool:
-    try:
-        import ctranslate2
-        return ctranslate2.get_cuda_device_count() > 0
-    except Exception:
-        return False
+    global _gpu_ok
+    if _gpu_ok is None:
+        try:
+            import ctranslate2
+            _gpu_ok = ctranslate2.get_cuda_device_count() > 0
+        except Exception:
+            _gpu_ok = False
+    return _gpu_ok
 
 
 def resolve(model: str) -> str:
@@ -42,21 +48,35 @@ def resolve(model: str) -> str:
     return model
 
 
-def _faster(audio: np.ndarray, model: str, prompt: str | None) -> dict:
+def _run(audio: np.ndarray, model: str, prompt: str | None) -> dict:
     from faster_whisper import WhisperModel
-    name = resolve(model)
+    name, gpu = resolve(model), _gpu()
     with _load:
         if name not in _models:
-            gpu = _gpu()
             _models[name] = WhisperModel(name, device="cuda" if gpu else "cpu",
                                          compute_type="float16" if gpu else "int8")
         m = _models[name]
     segs, _info = m.transcribe(audio.astype(np.float32), language="en", initial_prompt=prompt or None,
-                               condition_on_previous_text=False, beam_size=5 if _gpu() else 1,
+                               condition_on_previous_text=False, beam_size=5 if gpu else 1,
                                vad_filter=False)
     segs = list(segs)
     return {"text": "".join(s.text for s in segs),
             "segments": [{"avg_logprob": s.avg_logprob} for s in segs]}
+
+
+def _faster(audio: np.ndarray, model: str, prompt: str | None) -> dict:
+    global _gpu_ok
+    try:
+        return _run(audio, model, prompt)
+    except Exception as e:
+        if not _gpu():
+            raise
+        # An Nvidia card without NVIDIA's CUDA 12 / cuDNN 9 libraries fails here: use the processor from now on.
+        print(f"GPU speech to text failed ({e}); using the CPU instead.", flush=True)
+        with _load:
+            _gpu_ok = False
+            _models.clear()
+        return _run(audio, model, prompt)
 
 
 def transcribe(audio: np.ndarray, model: str, prompt: str | None = None) -> dict:

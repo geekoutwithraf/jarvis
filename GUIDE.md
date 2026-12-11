@@ -2,6 +2,7 @@
 
 Everything Jarvis can do, every command it understands, and how to train it to know you.
 New here? Install first (see the [README](README.md)), then come back.
+It works the same on a Mac and on Windows; the few differences are marked **Mac** or **Windows**.
 
 - [How it works](#how-it-works)
 - [Everything you can say](#everything-you-can-say)
@@ -16,16 +17,16 @@ New here? Install first (see the [README](README.md)), then come back.
 ## How it works
 
 ```
-You: "Hey Jarvis"  ->  wake word heard (openWakeWord, on your Mac)
-                   ->  chime, you talk, Whisper turns it into text (on your Mac)
+You: "Hey Jarvis"  ->  wake word heard (openWakeWord, on your computer)
+                   ->  chime, you talk, Whisper turns it into text (on your computer)
                    ->  Jarvis decides who answers:
                          simple questions        -> small local model (Ollama), free, about a second
                          real work / your files  -> Claude Code, in the project you're working on
                          built-in commands       -> Jarvis itself (time, calendar, reminders, your list...)
-                   ->  the answer is spoken (Kokoro voice, on your Mac) and shown on the HUD
+                   ->  the answer is spoken (Kokoro voice, on your computer) and shown on the HUD
 ```
 
-Only the requests that need Claude leave your Mac, and they go through your own Claude Code login.
+Only the requests that need Claude leave your computer, and they go through your own Claude Code login.
 Everything Jarvis hears and says is written to `logs/YYYY-MM-DD.log`, so you can always check what it understood.
 
 ---
@@ -46,7 +47,7 @@ Start every request with **"Hey Jarvis"**. Natural wording works; these are exam
 | "Think hard about why the build is slow" | that one request goes to Claude's biggest model |
 | "Ask Claude what the weather API returns" | forces Claude even for a simple question |
 | "Look at this" / "What's on my screen?" | takes a screenshot and answers about it |
-| "Open a terminal" | opens Terminal in the current project folder |
+| "Open a terminal" | opens Terminal (Mac) or Windows Terminal / PowerShell in the current project folder |
 | "Stop" / "Cancel" | stops whatever Claude is doing |
 
 ### Your day
@@ -57,7 +58,7 @@ Start every request with **"Hey Jarvis"**. Natural wording works; these are exam
 | "Done with number two" / "I finished the invoice one" | crosses it off |
 | "Kill number three" / "Drop the newsletter one" | removes it for good |
 | "Debrief me" / "What did I get done today?" | what you shipped today, and what's on tomorrow |
-| "What's on my calendar?" / "What's my day tomorrow?" | read straight from the Mac Calendar app |
+| "What's on my calendar?" / "What's my day tomorrow?" | read straight from the Mac Calendar app (**Mac** only for now) |
 | "Remind me at 3 to call Sam" / "Remind me in 20 minutes to check the oven" | spoken reminder |
 | "Every weekday at 9, check my pull requests" | a recurring task, run as if you'd said it |
 | "What's scheduled?" / "Cancel the reminder about Sam" / "Move my briefing to 7" | manage reminders |
@@ -67,9 +68,9 @@ Start every request with **"Hey Jarvis"**. Natural wording works; these are exam
 |---|---|
 | "Any email from Sam this week?" | searches your Gmail (via Claude's Gmail connector) |
 | "Reply to Sam and say Thursday works" | writes it, reads you a summary, asks "Send it?" |
-| "Text Mom that I'm on my way" | finds the number, reads it back, asks before sending |
-| "Open Safari" / "Open github.com" | opens apps and sites |
-| "Make a new note in Notes" | operates other Mac apps through their menus and shortcuts |
+| "Text Mom that I'm on my way" | finds the number, reads it back, asks before sending (**Mac**: Messages) |
+| "Open Safari" / "Open Notepad" / "Open github.com" | opens apps and sites |
+| "Make a new note in Notes" | operates other Mac apps through their menus and shortcuts (**Mac** only for now) |
 
 ### Quick questions (local model, free, private)
 | Say | What happens |
@@ -82,7 +83,7 @@ Start every request with **"Hey Jarvis"**. Natural wording works; these are exam
 ### Controlling Jarvis
 | Say | What happens |
 |---|---|
-| "Private mode on" / "Private mode off" | nothing leaves your Mac while it's on (no Claude, no file changes) |
+| "Private mode on" / "Private mode off" | nothing leaves your computer while it's on (no Claude, no file changes) |
 | "Go quiet" / "Wake up" | stops listening for anything but "wake up" |
 | "Conversation mode on" / "off" | keeps listening a few seconds after each answer, so you can skip "Hey Jarvis" |
 | "Use voice two" (one to four: George, Lewis, Daniel, Fable) | changes the voice and saves it |
@@ -93,10 +94,10 @@ Start every request with **"Hey Jarvis"**. Natural wording works; these are exam
 | "Show the log" | opens today's conversation log |
 
 ### From your iPhone or iPad
-Jarvis also answers over your home Wi-Fi: an Apple Shortcut sends text to `http://<your-mac>.local:8766/ask`
+Jarvis also answers over your home Wi-Fi: an Apple Shortcut sends text to `http://<your-computer>.local:8766/ask`
 with the header `X-Jarvis-Key` set to the contents of `.remote_token` (created on first run). The reply comes
 back as text for the Shortcut to read aloud. Same safety rules: risky things come back as a question, and you
-send "yes" as the next request.
+send "yes" as the next request. On Windows, allow Python through the firewall (private networks) when asked.
 
 ---
 
@@ -113,7 +114,7 @@ Created by the installer from `personal_example.py`. Fill in:
 - `WEATHER` and `LAUNCHERS`: your city and the dashboard buttons.
 - `BRIEFING_GITHUB` and `BRIEFING_PEOPLE`: which pull requests and whose emails the briefing checks.
 
-Then run `./restart.sh`.
+Then run `./restart.sh` (Mac) or `restart.bat` (Windows).
 
 ### 2. Write your profile (`profile.md`)
 Plain words, read on every request. Sections marked **LOCAL** also go to the small local model, so keep those short.
@@ -140,17 +141,17 @@ Plain words, read on every request. Sections marked **LOCAL** also go to the sma
   Anything it keeps getting wrong goes into `EXTRA_VOCAB` or a project's aliases.
 
 ### 5. Voice match: wake for your voice only (5 minutes)
-Run `./train_voice.sh` in Terminal. You say "Hey Jarvis" 15 times after a beep, then read 10 short sentences.
+Run `./train_voice.sh` in Terminal (Mac), or double-click `train_voice.bat` (Windows). You say "Hey Jarvis" 15 times after a beep, then read 10 short sentences.
 Jarvis also makes its own "not you" examples (other built-in voices, and its own voice, saying "Hey Jarvis"),
 trains a small voice check on top of the wake word, tests it on takes it didn't train on, and restarts.
 After that, the TV, a video, other people, or Jarvis's own voice saying "Hey Jarvis" shouldn't wake it.
-- Your recordings stay in `voice/` on your Mac. Re-run it after changing mic or room.
+- Your recordings stay in `voice/` on your computer. Re-run it after changing mic or room.
 - Misses you sometimes? Lower `VOICE_MATCH_THRESHOLD` in `config.py` (0.65 -> 0.5), or re-record somewhere quieter.
 - Turn it off with `VOICE_MATCH = False`.
 
 ### 6. Tune the wake word to your room
 - Wakes up by accident (TV, other people)? Raise `WAKE_THRESHOLD` in `config.py` (0.5 -> 0.6 or 0.7).
-- Misses you? Lower it (0.5 -> 0.4), move the mic closer, or pick a better mic in System Settings > Sound > Input.
+- Misses you? Lower it (0.5 -> 0.4), move the mic closer, or pick a better mic (Mac: System Settings > Sound > Input; Windows: Settings > System > Sound > Input).
 - `REQUIRE_HEY = True` makes it answer "Hey Jarvis" only, not a bare "Jarvis" (fewer false wakes).
 - `END_SILENCE_SEC` is how long a pause means you're done talking. Raise it if Jarvis cuts you off mid-sentence.
 
@@ -160,7 +161,7 @@ After that, the TV, a video, other people, or Jarvis's own voice saying "Hey Jar
 - `EXTRA_WORK_WORDS`: words that should always go to Claude instead of the local model ("homework", "client").
 
 ### 8. Connect your business (optional)
-Add your shop to `BUSINESSES` in `personal.py` and your keys to `.env` (both stay on your Mac). The briefing
+Add your shop to `BUSINESSES` in `personal.py` and your keys to `.env` (both stay on your computer). The briefing
 then starts with yesterday's sales, the month so far against last month, and site visits. Details below.
 
 ---
@@ -176,7 +177,7 @@ requests, and then **your top three actions for today**, ranked:
 3. A slow leak worth fixing.
 
 ### The accountability loop
-The top three are saved (`actions.json`, on your Mac only) and come back tomorrow if you didn't finish them.
+The top three are saved (`actions.json`, on your computer only) and come back tomorrow if you didn't finish them.
 Anything still open after **3 days** goes first in every briefing, with how long it has waited, until you say
 "done with number one" or "kill number one". The HUD shows today's list above the conversation.
 
@@ -191,7 +192,8 @@ Read-only: Jarvis can look, never change anything.
    BUSINESSES = [{"name": "My Shop", "stripe_key_env": "MYSHOP_STRIPE_KEY",
                   "cf_token_env": "MYSHOP_CF_TOKEN", "cf_account": "<account id>", "host": "myshop.com"}]
    ```
-4. Test it: `.venv/bin/python business.py`, then `./restart.sh`.
+4. Test it: `.venv/bin/python business.py`, then `./restart.sh`
+   (Windows: `.venv\Scripts\python business.py`, then `restart.bat`).
 
 Jarvis never guesses a number. If Stripe or Cloudflare doesn't answer, the briefing says that part is unavailable.
 Recording a video? Set `BUSINESS_DEMO = True` and the briefing reads made-up numbers instead of your real ones.
@@ -209,14 +211,14 @@ Never done by voice, even with a yes: deleting files, force pushes, `git reset`,
 Those are left for you at the keyboard. The lists live in `config.py` (`ALLOWED_TOOLS`, `DISALLOWED_TOOLS`,
 `NEVER_BY_VOICE`), so you can read exactly what it may do.
 
-Private things never leave your Mac: `personal.py`, `profile.md`, `.env`, `actions.json`, `schedule.json` and
+Private things never leave your computer: `personal.py`, `profile.md`, `.env`, `actions.json`, `schedule.json` and
 your logs are all in `.gitignore`.
 
 ---
 
 ## Settings worth knowing
 
-All in `config.py`; run `./restart.sh` after changing one.
+All in `config.py`; run `./restart.sh` (Mac) or `restart.bat` (Windows) after changing one.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -225,10 +227,10 @@ All in `config.py`; run `./restart.sh` after changing one.
 | `LOCAL_MODEL` | `"gemma4:e4b"` | the local model (Ollama) for quick questions |
 | `KOKORO_VOICE` | `"bm_george"` | the voice (or say "use voice two") |
 | `WAKE_THRESHOLD` | `0.5` | wake word sensitivity |
-| `VOICE_MATCH` / `VOICE_MATCH_THRESHOLD` | `True` / `0.65` | wake for your voice only (after `./train_voice.sh`) |
+| `VOICE_MATCH` / `VOICE_MATCH_THRESHOLD` | `True` / `0.65` | wake for your voice only (after voice training) |
 | `CLAUDE_5H_BUDGET_USD` | `10.0` | the HUD's five-hour spend meter; warns at 80% |
-| `SHOW_HUD` / `SHOW_MENUBAR` | `True` | the on-screen HUD and the menu bar icon |
-| `LIVE_WALLPAPER` | `True` | animated dashboard desktop background |
+| `SHOW_HUD` / `SHOW_MENUBAR` | `True` | the on-screen HUD and the Mac menu bar icon (Windows uses the tray icon) |
+| `LIVE_WALLPAPER` | `True` | animated dashboard desktop background (**Mac** only) |
 
 ---
 
@@ -236,12 +238,14 @@ All in `config.py`; run `./restart.sh` after changing one.
 
 | Problem | Fix |
 |---|---|
-| Never hears "Hey Jarvis" | System Settings > Privacy & Security > Microphone: allow Python. Then lower `WAKE_THRESHOLD`. |
-| Wakes up on its own | Run `./train_voice.sh` (voice match). Or raise `WAKE_THRESHOLD`; keep `REQUIRE_HEY = True`. |
+| Never hears "Hey Jarvis" | Mac: System Settings > Privacy & Security > Microphone: allow Python. Windows: Settings > Privacy & security > Microphone: turn on "Let desktop apps access your microphone". Then lower `WAKE_THRESHOLD`. |
+| Wakes up on its own | Run voice training (`./train_voice.sh` or `train_voice.bat`). Or raise `WAKE_THRESHOLD`; keep `REQUIRE_HEY = True`. |
 | Hears the wrong words | Check the log, add the words to `EXTRA_VOCAB` or the project's aliases. |
 | Says a name wrong | Add it to `SAY_AS`. |
-| "Calendar: not available" | Privacy & Security > Calendars: allow Python. |
-| Can't operate other apps | Privacy & Security > Accessibility: allow Python. |
-| "Look at this" fails | Privacy & Security > Screen Recording: allow Python. |
+| "Calendar: not available" | Mac: Privacy & Security > Calendars: allow Python. Windows: the calendar isn't connected yet. |
+| Can't operate other apps | Mac: Privacy & Security > Accessibility: allow Python. |
+| "Look at this" fails | Mac: Privacy & Security > Screen Recording: allow Python. |
 | Claude limit reached | Jarvis switches to the local model and tells you when Claude is back. |
-| Anything else | Watch it live: `./stop.sh && ./run.sh`. Errors are in `logs/console.log`. |
+| No tray icon (Windows) | Run `restart.bat`. Check the clock area's hidden icons (the ^ arrow). |
+| Speech to text is slow (Windows) | Without an Nvidia card it uses a smaller model on the processor. In `config.py`, under `if _plat.IS_WIN:`, set `WHISPER_MODEL = "base.en"` for speed, or install NVIDIA's CUDA 12 and cuDNN 9 for the big model. |
+| Anything else | Watch it live: `./stop.sh && ./run.sh` (Mac) or `stop.bat` then `run.bat` (Windows). Errors are in `logs/console.log`. |

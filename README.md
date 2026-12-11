@@ -1,10 +1,10 @@
 # Jarvis
 
-**A voice assistant for your Mac that hands real work to Claude Code.**
+**A voice assistant for your Mac or Windows PC that hands real work to Claude Code.**
 Say "Hey Jarvis", ask for something, and it does it: checks your pull requests, fixes code, reads your email,
 opens apps, briefs you in the morning. Then it tells you what it did, out loud, in a calm British voice.
 
-Everything that listens and speaks runs on your Mac. Only the actual work goes to Claude Code (your own plan).
+Everything that listens and speaks runs on your computer. Only the actual work goes to Claude Code (your own plan).
 
 ![Jarvis answering by voice: weekend weather, a reminder, the time](docs/demo.gif)
 
@@ -23,7 +23,7 @@ Everything that listens and speaks runs on your Mac. Only the actual work goes t
 | "Hey Jarvis, in the website, how many pull requests are open?" | switches project, asks Claude Code |
 | "Hey Jarvis, now fix the header too" | keeps going in the same conversation |
 | "Hey Jarvis, merge pull request 12" | does the checks, then asks you "Merge PR twelve into main? Say yes or no." |
-| "Hey Jarvis, what's the capital of Peru?" | answered by the local model: free, about a second, never leaves your Mac |
+| "Hey Jarvis, what's the capital of Peru?" | answered by the local model: free, about a second, never leaves your computer |
 | "Hey Jarvis, brief me" | calendar, important email, yesterday's sales and site visits (optional), open pull requests, then your top three actions for today |
 | "Hey Jarvis, what's my top three?" | the ranked list. Anything you ignore for 3 days goes first until you do it or kill it |
 | "Hey Jarvis, done with number two" / "kill number three" | crosses it off, or drops it for good |
@@ -31,7 +31,7 @@ Everything that listens and speaks runs on your Mac. Only the actual work goes t
 | "Hey Jarvis, look at this" | takes a screenshot and answers about what's on your screen |
 | "Hey Jarvis, remind me at 3 to call the dentist" | spoken reminder; "every weekday at 9 ..." repeats |
 | "Hey Jarvis, remember that my sister's name is Maria" | saved to your profile, used from then on |
-| "Hey Jarvis, private mode on" | everything stays on the Mac until you turn it off |
+| "Hey Jarvis, private mode on" | everything stays on your computer until you turn it off |
 | "Hey Jarvis, think hard ..." | that one question goes to Claude's biggest model |
 | "Hey Jarvis, stop" | cancels whatever it's doing |
 
@@ -44,8 +44,10 @@ It never guesses a number: if a check fails, it says that part is unavailable.
 
 ## What you need
 
-- A Mac with Apple Silicon (M1 or newer). **Mac only for now.**
-- Python 3.13: `brew install python@3.13`
+- **Mac**: Apple Silicon (M1 or newer). Python 3.13: `brew install python@3.13`
+- **Windows**: Windows 10 or 11, a microphone and speakers. Python 3.13: `winget install Python.Python.3.13`.
+  An Nvidia graphics card makes speech to text more accurate (it needs NVIDIA's CUDA 12 and cuDNN 9);
+  without one Jarvis uses a smaller model on the processor.
 - [Claude Code](https://claude.com/claude-code), signed in. Jarvis uses your plan; each request it sends to
   Claude costs roughly what a short Claude Code message does. The HUD shows a 5-hour spend meter.
 - Optional: [Ollama](https://ollama.com) for free local answers to simple questions.
@@ -53,21 +55,47 @@ It never guesses a number: if a check fails, it says that part is unavailable.
 
 ## Install
 
+**Mac** (Terminal):
+
 ```bash
 git clone https://github.com/geekoutwithraf/jarvis.git
 cd jarvis
 ./install.sh
 ```
 
-The installer creates a Python environment, downloads the wake word and voice models, pulls the local model
-if Ollama is installed, and sets Jarvis to start at login (skip that with `./install.sh --no-autostart`).
-Allow the macOS permissions it asks for (Microphone is the one it can't work without), then say **"Hey Jarvis"**.
+Allow the macOS permissions it asks for (Microphone is the one it can't work without).
 
-Then spend 5 minutes on **voice match** so it wakes for your voice only: `./train_voice.sh`.
+**Windows** (PowerShell). No git? Download the ZIP from the green **Code** button on GitHub and unzip it instead.
+
+```powershell
+git clone https://github.com/geekoutwithraf/jarvis.git
+cd jarvis
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+If Windows asks, allow Python to use the microphone (Settings > Privacy & security > Microphone).
+
+Both installers create a Python environment, download the wake word and voice models, pull the local model
+if Ollama is installed, and set Jarvis to start at login (skip that with `./install.sh --no-autostart`
+or `install.ps1 -NoAutostart`). Then say **"Hey Jarvis"**.
+
+Then spend 5 minutes on **voice match** so it wakes for your voice only: `./train_voice.sh` on a Mac,
+double-click `train_voice.bat` on Windows.
+
+### Mac and Windows: what differs
+
+| | Mac | Windows |
+|---|---|---|
+| Speech to text | mlx-whisper (Apple GPU) | faster-whisper (Nvidia GPU, or the processor) |
+| Icon | menu bar | system tray (bottom right, by the clock) |
+| Calendar in the briefing | yes (Calendar app) | not yet |
+| Texting, operating other apps by menu | yes | not yet |
+| Live animated wallpaper | yes | no |
+| Everything else (Claude Code, local model, voice, HUD, reminders, "look at this", voice match) | yes | yes |
 
 ## Make it yours
 
-Two files hold everything personal. Both stay on your Mac (they're in `.gitignore`):
+Two files hold everything personal. Both stay on your computer (they're in `.gitignore`):
 
 - **`personal.py`**: your name, how Jarvis addresses you, names it mispronounces, your projects and their
   spoken nicknames, your GitHub accounts for the briefing, your city for the weather, the dashboard's launch
@@ -89,24 +117,31 @@ screen and an ultrawide:
 - `wallpapers/span/`: one design across three screens (`preview_*.png` shows the whole span).
 - `wallpapers/dashboard/`: the Jarvis dashboard as a background (sample weather and stats).
 
-Use them as normal desktop pictures, or `./wallpapers/set_wallpapers.sh mark-gold`.
+Use them as normal desktop pictures, or on a Mac `./wallpapers/set_wallpapers.sh mark-gold`.
 To render the dashboard with your own launchers and city: `python3.13 wallpapers/dashboard_wallpaper.py --set`
-(needs Jarvis running and `pip install playwright`). `LIVE_WALLPAPER = True` in `config.py` animates it.
+(needs Jarvis running and `pip install playwright`). `LIVE_WALLPAPER = True` in `config.py` animates it (Mac only).
 
 ## Everyday use
 
-- Menu bar icon: `◎` idle, `◉` busy, `P` private mode, `◌` not running. Show/hide the HUD, restart, stop.
-- `./restart.sh` after changing settings. `./stop.sh` to stop until next login.
-- Watch it live: `./stop.sh && ./run.sh`. Logs: `logs/YYYY-MM-DD.log` (conversation), `logs/console.log` (errors).
-- Wakes by accident? Run `./train_voice.sh`. Misses you? Lower `WAKE_THRESHOLD` (or `VOICE_MATCH_THRESHOLD`) in `config.py`.
+- Mac menu bar icon: `◎` idle, `◉` busy, `P` private mode, `◌` not running. Show/hide the HUD, restart, stop.
+- Windows tray icon: a ring by the clock. Cyan idle, white busy, amber private mode, gray stopped.
+  Right-click it for the HUD, private mode, today's log, restart and stop. It also restarts Jarvis if it crashes.
+- After changing settings: `./restart.sh` (Mac) or `restart.bat` (Windows). To stop until next login:
+  `./stop.sh` or `stop.bat`.
+- Watch it live: `./stop.sh && ./run.sh` (Mac), or `stop.bat` then `run.bat` (Windows).
+  Logs: `logs/YYYY-MM-DD.log` (conversation), `logs/console.log` (errors).
+- Wakes by accident? Run voice training (`./train_voice.sh` or `train_voice.bat`). Misses you? Lower
+  `WAKE_THRESHOLD` (or `VOICE_MATCH_THRESHOLD`) in `config.py`.
 
 ## Built with
 
 [openWakeWord](https://github.com/dscripka/openWakeWord) · [mlx-whisper](https://github.com/ml-explore/mlx-examples) ·
+[faster-whisper](https://github.com/SYSTRAN/faster-whisper) ·
 [Kokoro](https://github.com/thewh1teagle/kokoro-onnx) · [Ollama](https://ollama.com) + Gemma ·
-[Claude Code](https://claude.com/claude-code) · [pywebview](https://pywebview.flowrl.com) · [rumps](https://github.com/jaredks/rumps)
+[Claude Code](https://claude.com/claude-code) · [pywebview](https://pywebview.flowrl.com) · [rumps](https://github.com/jaredks/rumps) ·
+[pystray](https://github.com/moses-palmer/pystray)
 
-A fan project. Not affiliated with Marvel, Anthropic, Apple or Google.
+A fan project. Not affiliated with Marvel, Anthropic, Apple, Microsoft or Google.
 
 ## License
 
