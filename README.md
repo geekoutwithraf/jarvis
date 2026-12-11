@@ -8,7 +8,7 @@ Everything that listens and speaks runs on your computer. Only the actual work g
 
 **On a Mac:**
 
-![Jarvis on a Mac answering by voice: weekend weather, a reminder, the time](docs/demo.gif)
+![Jarvis on a Mac answering by voice: the weekend weather, then a reminder](docs/demo.gif)
 
 **On Windows:**
 
