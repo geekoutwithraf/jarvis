@@ -6,7 +6,13 @@ opens apps, briefs you in the morning. Then it tells you what it did, out loud, 
 
 Everything that listens and speaks runs on your computer. Only the actual work goes to Claude Code (your own plan).
 
-![Jarvis answering by voice: weekend weather, a reminder, the time](docs/demo.gif)
+**On a Mac:**
+
+![Jarvis on a Mac answering by voice: weekend weather, a reminder, the time](docs/demo.gif)
+
+**On Windows:**
+
+![Jarvis dashboard on Windows 11, with the circuit background](docs/windows.png)
 
 **[Read the full guide](GUIDE.md)**: every command, how to train Jarvis to know you, and how to connect your business.
 
