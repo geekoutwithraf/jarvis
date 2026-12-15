@@ -346,6 +346,19 @@ YES = re.compile(r"(yes|yeah|yep|yup|yes please|do it|go|go ahead|go for it|conf
 NO = re.compile(r"(no|nope|nah|cancel|don'?t|do not|stop|wait|hold on|hold off|not yet|never ?mind|negative)\b.*", re.I)
 
 
+def find_result(out: str) -> dict | None:
+    """The result record from `claude -p --output-format json`, whatever order its fields are in."""
+    for line in reversed(out.splitlines()):
+        try:
+            data = json.loads(line)
+        except ValueError:
+            continue
+        for item in reversed(data if isinstance(data, list) else [data]):
+            if isinstance(item, dict) and item.get("type") == "result":
+                return item
+    return None
+
+
 def parse_confirm(reply: str) -> tuple[str, str, list[str]] | None:
     """Split Claude's reply into (spoken part, question, [exact commands / tool:names])."""
     m = CONFIRM_LINE.search(reply)
@@ -847,11 +860,7 @@ class Brain:
             if self.cancelled:
                 log("(cancelled by you)")
                 return  # killed by "stop" -- claude exits with 143, not a negative code
-            result = None
-            for line in out.splitlines():
-                if line.startswith('{"type":"result"'):
-                    result = json.loads(line)
-                    break
+            result = find_result(out)
             if not result or result.get("is_error") and L.LIMIT.search(str(result.get("result")) + err):
                 blob = (str(result.get("result")) if result else "") + (err or "") + (out or "")
                 if L.LIMIT.search(blob) and not granted:
