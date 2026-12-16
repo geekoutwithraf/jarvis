@@ -4,8 +4,9 @@ POST http://<mac>.local:8766/ask
   header  X-Jarvis-Key: <contents of .remote_token>
   body    the request as plain text (or JSON {"text": "..."})
 -> 200, plain-text reply (what Jarvis would have said out loud)
+POST /ask.wav is the same, but the reply is a WAV in Jarvis's own voice (errors too, so you hear them).
 
-The reply is NOT spoken on the Mac; the iPad shortcut reads it out.
+The reply is NOT spoken on the Mac; the iPad shortcut plays it.
 Same rules as voice: risky things come back as a question; send "yes" as the next request.
 """
 
@@ -22,6 +23,7 @@ from typing import Callable
 PORT = 8766
 TOKEN_FILE = Path(__file__).resolve().parent / ".remote_token"
 MAX_BODY = 4000
+busy = threading.Lock()   # one iPad request at a time (shared with ipad.py)
 
 
 def token() -> str:
@@ -31,15 +33,19 @@ def token() -> str:
     return TOKEN_FILE.read_text().strip()
 
 
-def serve(ask: Callable[[str], str]) -> None:
+def serve(ask: Callable[[str], str], wav: Callable[[str], bytes]) -> None:
     key = token()
-    one_at_a_time = threading.Lock()
 
     class _H(BaseHTTPRequestHandler):
         def _send(self, code: int, text: str) -> None:
-            body = text.encode()
+            body, kind = text.encode(), "text/plain; charset=utf-8"
+            if self.path.startswith("/ask.wav") and code != 401:
+                try:
+                    body, kind = wav(text), "audio/wav"
+                except Exception as e:  # noqa: BLE001 - no voice: send the words instead
+                    print(f"iPad voice failed: {e}", flush=True)
             self.send_response(code)
-            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             try:
@@ -65,12 +71,12 @@ def serve(ask: Callable[[str], str]) -> None:
                 text = raw
             if not text:
                 return self._send(400, "Say something first.")
-            if not one_at_a_time.acquire(timeout=5):
+            if not busy.acquire(timeout=5):
                 return self._send(429, "I'm still working on the last one.")
             try:
                 self._send(200, ask(text) or "Done.")
             finally:
-                one_at_a_time.release()
+                busy.release()
 
         def log_message(self, *_):
             pass

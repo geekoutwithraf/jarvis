@@ -38,6 +38,7 @@ import briefing as B
 import mac_calendar as MC
 import scheduler as S
 import tts as T
+import ipad
 import remote as R
 
 HERE = Path(__file__).resolve().parent
@@ -231,7 +232,8 @@ def transcribe(audio: np.ndarray) -> str:
         r = None
         # Short commands go to the small, fast model (already loaded for the "hey" check). If it sounds
         # unsure, or the command usually leads into a name ("text Sam..."), the accurate one runs too.
-        if C.FAST_STT_MODEL and 0 < talk <= C.FAST_STT_MAX_SEC:
+        longest = max(8, C.FAST_STT_MAX_SEC) if ipad.on_screen() else C.FAST_STT_MAX_SEC   # room noise counts as talk there
+        if C.FAST_STT_MODEL and 0 < talk <= longest:
             r = run(C.FAST_STT_MODEL)
             conf = min((seg.get("avg_logprob", 0) for seg in r.get("segments", [])), default=-9)
             first = (re.findall(r"[a-z']+", r.get("text", "").lower()) or [""])[0]
@@ -959,12 +961,11 @@ def main() -> None:
         _remote = []
         try:
             brain.handle(text)
-            time.sleep(0.5)               # Claude starts on its own thread
             end = time.time() + C.CLAUDE_TIMEOUT_SEC + 30
-            quiet = 0.0
-            while time.time() < end and quiet < 1.0:
-                quiet = quiet + 0.2 if not brain.busy.is_set() else 0.0
-                time.sleep(0.2)
+            # only Claude answers on its own thread ("later" = queued behind another one); the rest is done by now
+            while time.time() < end and (brain.busy.is_set() or any(
+                    t.name.endswith(("(_ask_claude)", "(later)")) for t in threading.enumerate())):
+                time.sleep(0.05)
             reply = " ".join(_remote).strip()
         except SystemExit:
             reply = "I can't shut down from the iPad."
@@ -973,7 +974,13 @@ def main() -> None:
             H.set(state="confirm" if H.get("question") else "idle")
         return reply or "Done."
 
-    R.serve(ask_remote)
+    R.serve(ask_remote, T.wav)
+    try:
+        # no voice match here: it was trained on this computer's microphone, the tablet's sounds different
+        ear = ipad.Ear(Model(wakeword_models=["hey_jarvis"], inference_framework="onnx"), C.WAKE_THRESHOLD, said_hey)
+        ipad.serve(ask_remote, transcribe, T.wav, ear)
+    except Exception as e:  # noqa: BLE001 - no openssl, port taken: Jarvis still works without the iPad screen
+        log(f"iPad screen is off: {e}")
     hud_proc = None
     hud_script = HERE / ("hud_win.py" if P.IS_WIN else "hud.py")
     P.kill_script(str(hud_script) if P.IS_MAC else hud_script.name)  # never two HUDs
@@ -1114,6 +1121,7 @@ def main() -> None:
     noise_hist: deque[float] = deque(maxlen=150)  # ~12 s rolling noise floor
     cooldown_until = 0.0
     last_warm = time.time()
+    on_ipad = False
 
     with Mic() as mic:
         log(f"Ready. Say 'Hey Jarvis'. Project: {brain.project}")
@@ -1121,7 +1129,7 @@ def main() -> None:
         mic.drain()
         while True:
             f = mic.q.get()
-            if time.time() - last_warm > 180 and H.get("state") == "idle" and not _speaking.is_set():
+            if time.time() - last_warm > 180 and H.get("state") == "idle" and not _speaking.is_set() and not on_ipad:   # 3 s: would hold up a question from the iPad
                 transcribe(np.zeros(SR, dtype=np.float32))  # keep Whisper in memory (was 5.7 s cold vs 1.2 s)
                 said_hey(np.zeros(SR, dtype=np.float32))
                 last_warm = time.time()
@@ -1129,6 +1137,16 @@ def main() -> None:
                 run_menu_command(H.commands.get_nowait())
             if _speaking.is_set():  # don't hear ourselves
                 wake.reset()
+                continue
+            if ipad.on_screen() != on_ipad:
+                on_ipad = not on_ipad
+                log("iPad screen open: this microphone is off" if on_ipad else "iPad screen closed: listening here again")
+            if on_ipad:  # one Jarvis at a time: the iPad does the listening
+                brain.awaiting_followup.clear()
+                brain.awaiting_answer.clear()
+                wake.reset()
+                preroll.clear()
+                wake_ring.clear()
                 continue
             if brain.awaiting_followup.is_set() and (brain.followup_sec <= 0 or brain.muted):
                 brain.awaiting_followup.clear()

@@ -93,11 +93,37 @@ Start every request with **"Hey Jarvis"**. Natural wording works; these are exam
 | "How much have you used?" | Claude usage today and in the last five hours |
 | "Show the log" | opens today's conversation log |
 
-### From your iPhone or iPad
-Jarvis also answers over your home Wi-Fi: an Apple Shortcut sends text to `http://<your-computer>.local:8766/ask`
-with the header `X-Jarvis-Key` set to the contents of `.remote_token` (created on first run). The reply comes
-back as text for the Shortcut to read aloud. Same safety rules: risky things come back as a question, and you
-send "yes" as the next request. On Windows, allow Python through the firewall (private networks) when asked.
+### On your iPad, full screen
+Your Mac does the thinking; the iPad is the face, the ears and the voice. Both must be on the same Wi-Fi.
+Tested on an iPad Pro (M5) with a Mac. Not tested on other tablets, or with Windows (it needs `openssl` there).
+
+1. On the Mac, in the jarvis folder, copy your private link. It has your code in it, so don't share it or film it:
+   ```
+   echo "https://$(scutil --get LocalHostName).local:8767/#k=$(cat .remote_token)" | pbcopy
+   ```
+2. Open it in Safari on the iPad. Safari warns that the connection is not private, because your Mac made its own
+   certificate. Check that the address is your Mac's, then tap **Show Details**, **visit this website**.
+3. Tap **Start Jarvis**, allow the microphone, and say "Hey Jarvis, what time is it?"
+
+If Safari can't find the server, use the Mac's number in place of its name:
+```
+echo "https://$(ipconfig getifaddr $(route -n get default | awk '/interface/{print $2}')):8767/#k=$(cat .remote_token)" | pbcopy
+```
+
+Good to know:
+- While the page is open, the Mac's microphone is off and the Mac stays awake. Closing a MacBook's lid can still put it to sleep.
+- The iPad sends sound to your Mac the whole time the page is open, so it can catch "Hey Jarvis". Close it for private talks.
+- Voice match doesn't cover the iPad: anyone who says "Hey Jarvis" to it gets an answer. Risky things still ask for a yes.
+- **See-through** shows the iPad's back camera behind the dashboard. The picture stays on the iPad.
+- For your own look, add `hud/ipad_bg.jpg` (wallpaper) and `hud/ipad_logo.png` (logo). For different words under the
+  dial on the iPad only, add `IPAD_LABEL = "YOUR NAME · Systems"` to `personal.py` and restart.
+- Not working? `logs/console.log` has lines that start with `iPad`.
+
+### From a Shortcut on your iPhone or iPad
+An Apple Shortcut can send text to `http://<your-computer>.local:8766/ask` with the header `X-Jarvis-Key` set to the
+contents of `.remote_token` (created on first run). The reply comes back as text. Use `/ask.wav` to get it in Jarvis's
+own voice. Same safety rules: risky things come back as a question, and you send "yes" as the next request.
+On Windows, allow Python through the firewall (private networks) when asked.
 
 ---
 

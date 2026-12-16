@@ -7,9 +7,12 @@ the HUD so the rings move with the voice.
 
 from __future__ import annotations
 
+import functools
+import io
 import queue
 import re
 import threading
+import wave
 from pathlib import Path
 
 import numpy as np
@@ -88,11 +91,38 @@ def _play(audio: np.ndarray, sr: int) -> None:
     H.set(level=0.0)
 
 
+def _respell(text: str) -> str:
+    for word, spoken in getattr(C, "SAY_AS", {}).items():  # whole-word respellings, e.g. Siobhan -> Shiv-awn
+        text = re.sub(rf"\b{re.escape(word)}\b", spoken, text)
+    return text
+
+
+def _create(k, sentence: str) -> tuple[np.ndarray, int]:
+    ph = k.tokenizer.phonemize(sentence, "en-gb")
+    for bad, good in getattr(C, "PRONOUNCE", {}).items():
+        ph = ph.replace(bad, good)
+    return k.create(ph, voice=C.KOKORO_VOICE, speed=C.KOKORO_SPEED, lang="en-gb", is_phonemes=True)
+
+
+@functools.lru_cache(maxsize=64)   # the same line again is instant
+def wav(text: str) -> bytes:
+    """The line in Jarvis's voice as a WAV file (for the iPad). Nothing plays on this computer."""
+    k = _engine()
+    clips = [_create(k, s) for s in _sentences(_respell(text))]
+    audio = np.concatenate([a for a, _ in clips])
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(clips[0][1])
+        w.writeframes((np.clip(audio, -1, 1) * 32767).astype(np.int16).tobytes())
+    return buf.getvalue()
+
+
 def say(text: str) -> None:
     """Speak and block until done (or stop_flag)."""
     stop_flag.clear()
-    for word, spoken in getattr(C, "SAY_AS", {}).items():  # whole-word respellings, e.g. Siobhan -> Shiv-awn
-        text = re.sub(rf"\b{re.escape(word)}\b", spoken, text)
+    text = _respell(text)
     if not C.USE_KOKORO:
         P.say_fallback(text, C.VOICE, C.VOICE_RATE)
         return
@@ -108,10 +138,7 @@ def say(text: str) -> None:
             for s in _sentences(text):
                 if stop_flag.is_set():
                     break
-                ph = k.tokenizer.phonemize(s, "en-gb")
-                for bad, good in getattr(C, "PRONOUNCE", {}).items():
-                    ph = ph.replace(bad, good)
-                q.put(k.create(ph, voice=C.KOKORO_VOICE, speed=C.KOKORO_SPEED, lang="en-gb", is_phonemes=True))
+                q.put(_create(k, s))
         except Exception:
             q.put((None, 0))
         finally:

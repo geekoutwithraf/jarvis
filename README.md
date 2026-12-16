@@ -101,6 +101,7 @@ double-click `train_voice.bat` on Windows.
 | Calendar in the briefing | yes (Calendar app) | not yet |
 | Texting, operating other apps by menu | yes | not yet |
 | Live animated wallpaper | yes | no |
+| Full-screen Jarvis on an iPad | yes | not tested |
 | Everything else (Claude Code, local model, voice, HUD, reminders, "look at this", voice match) | yes | yes |
 
 ## Make it yours
@@ -130,6 +131,13 @@ screen and an ultrawide:
 Use them as normal desktop pictures, or on a Mac `./wallpapers/set_wallpapers.sh mark-gold`.
 To render the dashboard with your own launchers and city: `python3.13 wallpapers/dashboard_wallpaper.py --set`
 (needs Jarvis running and `pip install playwright`). `LIVE_WALLPAPER = True` in `config.py` animates it (Mac only).
+
+## On an iPad
+
+Open Jarvis full screen on an iPad on the same Wi-Fi and talk to it hands-free: "Hey Jarvis". The Mac does the
+thinking; the iPad is the face, the ears and the voice. **See-through** puts the dashboard over the iPad's back camera.
+[Set it up in three steps](GUIDE.md#on-your-ipad-full-screen). Already have Jarvis? Run `git pull`, then `./restart.sh`.
+Tested on an iPad Pro (M5).
 
 ## Everyday use
 

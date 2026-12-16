@@ -18,3 +18,7 @@ actions.json
 actions.tmp
 .env
 voice/
+.ipad_cert.pem
+.ipad_key.pem
+hud/ipad_bg.jpg
+hud/ipad_logo.png

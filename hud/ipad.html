@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#02080d">
+<title>Jarvis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --accent: #00d6ff; --soft: rgba(0,214,255,.25); --line: rgba(90,210,255,.24); --ink: #e6fbff; --dim: #8fc3d4;
+    --display: "Rajdhani", "SF Pro Display", system-ui, sans-serif; --mono: "IBM Plex Mono", Menlo, monospace; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #02080d; color: var(--ink); font-family: var(--display);
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; overscroll-behavior: none; }
+  #bg, #cam { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #cam { opacity: 0; transition: opacity .6s; } .through #cam { opacity: 1; }
+  #shade { position: fixed; inset: 0; background: rgba(0,10,24,.1); pointer-events: none; }
+  /* like the Mac desktop: the wallpaper, your logo if you add one (hud/ipad_logo.png), and Jarvis floating over it */
+  #logo { position: fixed; left: 50%; bottom: 2.2vh; height: 33vh; transform: translateX(-50%); filter: drop-shadow(0 8px 22px rgba(4,12,30,.6)); }
+  @media (orientation: portrait) { #logo { height: 25vh; } }
+  .through #logo { display: none; }
+  #hud { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; color-scheme: normal; }
+  #bar { position: fixed; left: max(22px, env(safe-area-inset-left)); bottom: max(22px, env(safe-area-inset-bottom)); max-width: 34vw; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; pointer-events: none; }
+  #bar > * { pointer-events: auto; }
+  #hint { font-weight: 600; font-size: 20px; letter-spacing: .06em; text-shadow: 0 0 3px #00121c, 0 0 10px #00121c; pointer-events: none; }
+  .name { font-weight: 700; font-size: 54px; letter-spacing: .36em; margin-right: -.36em; text-shadow: 0 0 10px var(--accent), 0 0 34px var(--accent); }
+
+  button { font: 600 24px var(--display); color: var(--ink); background: rgba(0,20,32,.6); border: 1.5px solid var(--accent); letter-spacing: .06em;
+    min-height: 64px; padding: 0 44px; clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%); transition: background .2s; }
+  button:active { background: var(--soft); }
+  #talk { background: var(--soft); min-width: 210px; min-height: 54px; font-size: 20px; padding: 0 28px; }
+  #yn { display: none; gap: 18px; }
+  .confirm #yn { display: flex; } .confirm #talk { display: none; }
+  #see { position: fixed; right: max(22px, env(safe-area-inset-right)); bottom: max(22px, env(safe-area-inset-bottom)); font-size: 20px; min-height: 54px; padding: 0 28px; }
+
+  #gate { position: fixed; inset: 0; z-index: 5; background: rgba(2,8,13,.9); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; text-align: center; padding: 40px; }
+  #gate p { margin: 0; font-size: 22px; font-weight: 500; color: var(--dim); max-width: 32em; line-height: 1.4; }
+  #gate.gone { display: none; }
+
+</style>
+</head>
+<body>
+<div id="app">
+  <img id="bg" src="/bg.jpg" alt=""><video id="cam" autoplay muted playsinline></video><div id="shade"></div><img id="logo" src="/logo.png" alt="" onerror="this.remove()">
+  <iframe id="hud" title="Jarvis dashboard" allowtransparency="true"></iframe>
+  <div id="bar"><div id="hint"></div><button id="talk">Tap to talk</button>
+    <div id="yn"><button data-a="yes">Yes</button><button data-a="no">No</button></div></div>
+  <button id="see">See-through</button>
+</div>
+<div id="gate"><div class="name">JARVIS</div><p id="gate-t">Tap once to turn on the sound and the microphone.</p><button id="go">Start Jarvis</button></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+// ---- the key arrives once in the address (#k=...), then lives in this browser and leaves the address bar
+const hash = new URLSearchParams(location.hash.slice(1));
+try { if (hash.get("k")) localStorage.setItem("jarvis-key", hash.get("k")); } catch (e) {}
+let KEY = hash.get("k") || "";
+try { KEY = KEY || localStorage.getItem("jarvis-key") || ""; } catch (e) {}
+if (location.hash) history.replaceState(null, "", "/");
+async function api(path, opt = {}) {
+  const r = await fetch(path, { cache: "no-store", ...opt, headers: { "X-Jarvis-Key": KEY, "X-Jarvis-Page": "{{VERSION}}" } });
+  if (r.status === 401) { const e = new Error("key"); e.key = true; throw e; }
+  if (!r.ok) throw new Error(r.status);
+  return r;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---- what is on screen
+const COLORS = { idle: [0,214,255], listening: [0,255,200], thinking: [40,150,255], speaking: [60,245,255], confirm: [255,170,0], private: [0,255,150], offline: [90,110,120] };
+const LABEL = { idle: "Say Hey Jarvis", listening: "Listening", thinking: "Working on it", speaking: "Speaking", confirm: "Yes or no?", offline: "Can't reach the Mac" };
+let mac = { state: "offline" }, mine = "", question = "", level = 0, note = "";
+function state() { return mine || (mac.state === "offline" ? "offline" : question ? "confirm" : ["thinking","speaking"].includes(mac.state) ? mac.state : "idle"); }
+function draw() {
+  const st = state(), c = COLORS[st === "idle" && mac.private ? "private" : st];
+  document.documentElement.style.setProperty("--accent", `rgb(${c})`);
+  document.documentElement.style.setProperty("--soft", `rgba(${c},.25)`);
+  $("hint").textContent = note || (st === "idle" ? (mic ? "Say \u201cHey Jarvis\u201d" : "") : st === "offline" || st === "confirm" ? LABEL[st] : "");
+  $("app").classList.toggle("confirm", st === "confirm");
+  $("talk").textContent = { listening: "Tap when done", thinking: "One moment", speaking: "Stop" }[mine] || "Tap to talk";
+}
+function hint(t) { note = t; draw(); setTimeout(() => { if (note === t) { note = ""; draw(); } }, 4000); }
+
+// ---- the big dashboard from the Mac, see-through, in a frame. It asks for its data here.
+const json = (d) => new Response(JSON.stringify(d), { headers: { "Content-Type": "application/json" } });
+async function hudFetch(path, opt = {}) {
+  if (path === "/state") return json({ ...mac, state: state(), level: level / 9, bg: "clear" });
+  if (path === "/mode" || path === "/beat") return json({});
+  return api(path, opt);
+}
+async function loadHud() {
+  for (;;) { try { $("hud").srcdoc = await (await api("/big")).text(); return; } catch (e) { if (e.key) return; await sleep(1500); } }
+}
+let cam = null;   // See-through: the back camera behind the dashboard
+async function seeThrough() {
+  if (cam) { cam.getTracks().forEach((t) => t.stop()); cam = null; $("app").classList.remove("through"); $("see").textContent = "See-through"; return; }
+  let known = false; try { known = !!localStorage.getItem("cam-ok"); } catch (e) {}
+  const back = document.fullscreenElement || document.webkitFullscreenElement;
+  if (!known) {   // full screen can cover Safari's camera question: leave it first, the next tap brings it back
+    hint("Tap Allow when Safari asks for the camera");
+    if (back) { try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {} await sleep(500); }
+  }
+  try {
+    cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1440 } } });
+    $("cam").srcObject = cam; await $("cam").play(); $("app").classList.add("through"); $("see").textContent = "Wallpaper";
+    try { localStorage.setItem("cam-ok", "1"); } catch (e) {}
+    if (!known && back) wantFull = true;
+    tell("camera on");
+  } catch (e) { if (cam) cam.getTracks().forEach((t) => t.stop()); cam = null; tell("camera failed: " + e.name + " " + e.message); hint(e.name === "NotAllowedError" ? "Allow the camera, then tap again" : "The camera isn't available"); }
+}
+
+// ---- microphone: open the whole time Jarvis is on screen, closed while he talks.
+// Waiting: the sound goes to the Mac, which listens for "Hey Jarvis". Then it records until you stop talking.
+let ac, worklet, mic = null, opening = null, voice = null;
+let blocks = [], first = 0, rec = null;   // blocks[0] is block number `first`
+const WORKLET = `registerProcessor("tap", class extends AudioWorkletProcessor {
+  constructor() { super(); this.b = new Float32Array(2048); this.n = 0; }
+  process(i) { const d = i[0][0]; if (d) { this.b.set(d, this.n); this.n += d.length; if (this.n >= 2048) { this.port.postMessage(this.b.slice(0)); this.n = 0; } } return true; } });`;
+const tell = (t) => api("/note", { method: "POST", body: String(t).slice(0, 250) }).catch(() => {});
+function unlock() {   // must run right inside a tap, before anything else uses that tap up
+  if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); ac.onstatechange = () => tell("sound " + ac.state); }
+  if (ac.state !== "running") ac.resume().catch(() => {});
+}
+async function wakeUp() {   // any tap brings the microphone back if Safari stopped it
+  if (!$("gate").classList.contains("gone")) return;
+  unlock();
+  tries = 0;
+  if (wantFull && mic) full();
+  if (!mine && !mic) { try { await micOn(); draw(); } catch (e) { tell("mic failed: " + e.name + " " + e.message); } }
+}
+async function audioOn() {
+  unlock();
+  for (let i = 0; i < 20 && ac.state !== "running"; i++) await sleep(50);   // Safari can leave resume() hanging, so don't wait on it
+  worklet = worklet || ac.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
+  await worklet;
+}
+function micOn() {
+  if (mic && mic.stream.getAudioTracks()[0].readyState === "live") return Promise.resolve();
+  return opening = opening || (async () => {
+    try {
+      micOff(); unlock();
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      await audioOn();
+      try { localStorage.setItem("mic-ok", "1"); } catch (e) {}
+      tell(`mic open, sound ${ac.state}, ${ac.sampleRate} Hz`);
+      const src = ac.createMediaStreamSource(stream), node = new AudioWorkletNode(ac, "tap"), mute = ac.createGain();
+      mute.gain.value = 0; src.connect(node); node.connect(mute); mute.connect(ac.destination);
+      node.port.onmessage = ({ data }) => heardBlock(data);
+      mic = { stream, nodes: [src, node, mute] }; blocks = []; first = 0; alive = Date.now(); got = 0;
+    } finally { opening = null; }
+  })();
+}
+function micOff() {
+  if (!mic) return;
+  mic.nodes[1].port.onmessage = null; mic.nodes.forEach((n) => n.disconnect()); mic.stream.getTracks().forEach((t) => t.stop());
+  mic = null; blocks = []; first = 0;
+}
+const perSec = () => ac.sampleRate / 2048;
+// Safari can open the microphone and then send nothing, or pure zeros. A real microphone always has some noise.
+let alive = 0, got = 0, tries = 0;
+setInterval(async () => {
+  if (!mic || opening || document.hidden || (mine && mine !== "listening")) { alive = Date.now(); return; }
+  if (Date.now() - alive < 4000) return;
+  alive = Date.now();
+  const t = mic.stream.getAudioTracks()[0];
+  tell(`mic silent: ${got} blocks, ${t.readyState}, muted ${t.muted}, sound ${ac.state}, ${t.label}, try ${tries}`);
+  if (rec) { rec.cancel(); return; }
+  if (++tries > 3) { if (tries === 4) hint("The microphone is silent. Close other Safari tabs, then tap the screen"); return; }
+  micOff(); const old = ac; ac = null; worklet = null; old.onstatechange = null; old.close().catch(() => {});
+  try { await micOn(); draw(); } catch (e) { tell("mic failed: " + e.name + " " + e.message); }
+}, 1000);
+function heardBlock(data) {
+  got++;
+  if (data.some((v) => v !== 0)) { alive = Date.now(); tries = 0; }
+  blocks.push(data);
+  if (rec) { rec.add(data); return; }
+  const extra = blocks.length - Math.ceil(perSec() * 4);
+  if (extra > 0) { blocks.splice(0, extra); first += extra; }
+}
+async function waitForHey() {   // runs for as long as the page is open
+  let sent = 0;
+  for (;;) {
+    if (mine || !mic || rec || document.hidden || mac.state === "offline") { await sleep(120); sent = first + blocks.length; continue; }
+    sent = Math.min(Math.max(sent, first), first + blocks.length);
+    const fresh = blocks.slice(sent - first), end = first + blocks.length;
+    if (fresh.length < perSec() * .2) { await sleep(60); continue; }
+    sent = end;
+    try {
+      const { wake } = await (await api("/hear", { method: "POST", body: pcm16(fresh, fresh.length * 2048, ac.sampleRate) })).json();
+      if (wake && !mine && mic) { beep(); listen(end); }
+    } catch (e) { await sleep(800); }
+  }
+}
+function beep() {
+  const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime;
+  o.frequency.setValueAtTime(880, t); o.frequency.setValueAtTime(1320, t + .07);
+  v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(.12, t + .01); v.gain.linearRampToValueAtTime(0, t + .15);
+  o.connect(v); v.connect(ac.destination); o.start(t); o.stop(t + .16);
+}
+// Are you done talking? Other people in the room or a call are quieter than you, so they don't count as you.
+function ender(longest) {
+  let t = 0, floor = .02, loud = 0, spoke = 0, quiet = 0;
+  return (rms, sec) => {   // "" = keep going
+    t += sec;
+    floor = rms < floor ? floor * .5 + rms * .5 : floor * 1.003;
+    loud = Math.max(rms, loud * (1 - .04 * sec));
+    if (rms > Math.max(.01, floor * 3, loud * .3)) { spoke += sec; quiet = 0; } else quiet += sec;
+    if (spoke > .25 && quiet > 1) return "done";
+    if (spoke <= .25 && t > 7) return "nothing";
+    return t > longest ? "done" : "";
+  };
+}
+// wokeAt = the block where "Hey Jarvis" was heard; what you said since then counts (no need to wait for the beep)
+async function listen(wokeAt = null) {
+  mine = "listening"; note = ""; draw();
+  try { await micOn(); }
+  catch (e) { mine = ""; hint(e.name === "NotAllowedError" ? "Allow the microphone, then tap again" : "The microphone isn't available"); return; }
+  const from = wokeAt === null ? first + blocks.length : wokeAt;
+  const before = wokeAt === null ? 0 : Math.ceil(perSec() * 1.6);
+  const chunks = blocks.slice(Math.max(0, from - first - before), Math.max(0, from - first)), since = blocks.slice(Math.max(0, from - first));
+  const ended = ender(wokeAt === null ? 45 : 12);
+  const cancel = await new Promise((done) => {
+    rec = { stop: () => done(false), cancel: () => done(true), add(data) {
+      chunks.push(data);
+      let s = 0; for (const v of data) s += v * v;
+      const rms = Math.sqrt(s / data.length), end = ended(rms, data.length / ac.sampleRate);
+      level = Math.max(rms * 8, level * .6);
+      if (end) done(end === "nothing");
+    } };
+    since.forEach((d) => rec.add(d));
+  });
+  rec = null; level = 0; blocks = []; first = 0;
+  if (cancel) { mine = ""; hint("I didn't hear anything"); return; }
+  await send("/talk", pcm16(chunks, chunks.length * 2048, ac.sampleRate));
+}
+function pcm16(chunks, total, rate) {   // average down to 16 kHz
+  const all = new Float32Array(total); let o = 0;
+  for (const c of chunks) { all.set(c, o); o += c.length; }
+  const step = rate / 16000, out = new Int16Array(Math.floor(total / step));
+  for (let i = 0; i < out.length; i++) {
+    const a = Math.floor(i * step), b = Math.max(a + 1, Math.floor((i + 1) * step));
+    let s = 0; for (let k = a; k < b; k++) s += all[k];
+    out[i] = Math.max(-1, Math.min(1, s / (b - a))) * 32767;
+  }
+  return out;
+}
+
+// ---- send it, wait for the answer, play it in Jarvis's voice
+async function send(path, body) {
+  mine = "thinking"; question = ""; draw();
+  try {
+    const { id } = await (await api(path, { method: "POST", body })).json();
+    let j, misses = 0;
+    for (;;) {
+      await sleep(300);
+      try { j = await (await api("/job?id=" + id)).json(); misses = 0; }
+      catch (e) { if (++misses > 20) throw e; continue; }
+      if (j.stage === "done") break;
+    }
+    if (!j.heard) { mine = ""; hint("I didn't catch that"); return; }
+    let clip = null;
+    if (j.voice) { try { clip = await ac.decodeAudioData(await (await api("/voice?id=" + id)).arrayBuffer()); } catch (e) {} }
+    if (!clip) hint(j.reply.slice(0, 160));
+    question = j.question;
+    if (clip) { micOff(); await play(clip); }   // closed, so he never hears himself
+    mine = ""; draw();
+    if (question) listen(); else micOn().then(draw, () => {});
+  } catch (e) { mine = ""; hint("I lost the Mac. Try again"); }
+}
+async function play(clip) {
+  if (ac.state !== "running") await ac.resume();
+  mine = "speaking"; draw();
+  const src = ac.createBufferSource(), an = ac.createAnalyser(), buf = new Float32Array(1024);
+  an.fftSize = 1024; src.buffer = clip; src.connect(an); an.connect(ac.destination);
+  await new Promise((done) => {
+    const meter = setInterval(() => { an.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; level = Math.sqrt(s / buf.length) * 5; }, 40);
+    src.onended = () => { clearInterval(meter); level = 0; voice = null; done(); };
+    voice = src; src.start();
+  });
+}
+
+function tap() {
+  if (mine === "listening") { if (rec) rec.stop(); }
+  else if (mine === "speaking") { if (voice) voice.stop(); }
+  else if (!mine && mac.state !== "offline") listen();
+}
+$("talk").onclick = tap; $("see").onclick = seeThrough;
+document.querySelectorAll("#yn button").forEach((b) => b.onclick = async () => { await audioOn(); send("/say", b.dataset.a); });
+
+// ---- first tap: sound, full screen, keep the screen awake
+let lock;
+async function awake() { try { lock = await navigator.wakeLock.request("screen"); } catch (e) {} }
+document.addEventListener("visibilitychange", () => {
+  if (!$("gate").classList.contains("gone")) return;
+  if (document.hidden) { if (rec) rec.stop(); micOff(); } else { awake(); micOn().then(draw, () => hint("Tap the screen to wake me")); }
+});
+document.addEventListener("pointerup", wakeUp);
+addEventListener("error", (e) => tell("error: " + e.message));
+addEventListener("unhandledrejection", (e) => tell("error: " + (e.reason && e.reason.message || e.reason)));
+addEventListener("hashchange", () => location.reload());   // opened again from the shortcut
+// The first time, Safari asks about the microphone, and full screen can cover that question: the next tap goes full screen instead
+let wantFull = false;
+function full() {
+  wantFull = false;
+  const el = document.documentElement;
+  try { const f = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (f) f.catch(() => {}); } catch (e) {}
+}
+$("go").onclick = async () => {
+  $("gate").classList.add("gone");
+  const ready = micOn();   // sound and microphone first: asking for full screen uses the tap up
+  let known = false; try { known = !!localStorage.getItem("mic-ok"); } catch (e) {}
+  if (known) full(); else { wantFull = true; hint("Tap Allow when Safari asks for the microphone"); }
+  awake(); waitForHey();
+  try { await ready; } catch (e) { tell("mic failed: " + e.name + " " + e.message); hint(e.name === "NotAllowedError" ? "Allow the microphone, then tap Tap to talk" : "The microphone isn't available"); }
+  draw();
+};
+
+// ---- what the Mac is doing
+(async () => {
+  for (;;) {
+    if (!document.hidden) {
+      try { mac = await (await api("/state")).json(); if (!mine) question = mac.question || "";
+        if (!mine && mac.page !== "{{VERSION}}") location.reload(); }   // a newer page is ready on the Mac
+      catch (e) {
+        mac = { state: "offline" };
+        if (e.key) { $("gate").classList.remove("gone"); $("go").style.display = "none"; $("gate-t").textContent = "This device isn't connected yet. Copy your private link on the Mac again and open it here."; }
+      }
+      draw();
+    }
+    await sleep(700);
+  }
+})();
+loadHud(); draw();
+</script>
+</body>
+</html>
