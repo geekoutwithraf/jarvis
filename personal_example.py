@@ -16,6 +16,12 @@ SAY_AS: dict[str, str] = {}
 # PRONOUNCE: Kokoro's IPA for a word -> the IPA you want (advanced; leave empty if unsure)
 PRONOUNCE: dict[str, str] = {}
 
+# FIXED_REPLIES: what you say (lower case, no punctuation; a regular expression) -> the exact words Jarvis answers,
+# e.g. {r"say (hello|hi) to everyone": "Hello everyone, and welcome."}
+FIXED_REPLIES: dict[str, str] = {}
+# REHEARSE: percent questions to have ready, e.g. ["What is fifteen percent of two hundred and forty dollars?"]
+REHEARSE: list[str] = []
+
 # Extra words Whisper should expect (names of people, projects, products you say often).
 EXTRA_VOCAB = ""      # e.g. "Siobhan, Acme Corp, Supabase"
 

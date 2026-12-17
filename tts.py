@@ -104,7 +104,7 @@ def _create(k, sentence: str) -> tuple[np.ndarray, int]:
     return k.create(ph, voice=C.KOKORO_VOICE, speed=C.KOKORO_SPEED, lang="en-gb", is_phonemes=True)
 
 
-@functools.lru_cache(maxsize=64)   # the same line again is instant
+@functools.lru_cache(maxsize=256)   # the same line again is instant
 def wav(text: str) -> bytes:
     """The line in Jarvis's voice as a WAV file (for the iPad). Nothing plays on this computer."""
     k = _engine()

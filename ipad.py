@@ -12,6 +12,7 @@ GET  /state /sys /weather     what the dashboard shows
 POST /note        what the page's microphone is doing, for the log
 POST /launch      a dashboard button: opens that app or site on this computer
 POST /talk        raw 16 kHz mono int16 audio -> {"id"}
+POST /quick       the same as /talk, sent at your first short pause -> {"id"} if it is already a whole question with a ready answer, else {}
 POST /hear        the same kind of audio, sent all the time while waiting -> {"wake": true} after "Hey Jarvis"
 POST /say         plain text (the Yes / No buttons) -> {"id"}
 GET  /job?id=     {"stage": hearing|thinking|voicing|done, "heard", "reply", "voice", "question"}
@@ -180,7 +181,8 @@ class Ear:
 
 
 def serve(ask: Callable[[str], str], transcribe: Callable[[np.ndarray], str], wav: Callable[[str], bytes],
-          ear: Ear) -> None:
+          ear: Ear, instant: Callable[[str], bool] | None = None,
+          prepare: Callable[[str], None] | None = None) -> None:
     _certificate()
     if P.IS_MAC:
         threading.Thread(target=_stay_awake, daemon=True).start()
@@ -301,6 +303,14 @@ def serve(ask: Callable[[str], str], transcribe: Callable[[np.ndarray], str], wa
             if self.path == "/talk" and 0 < n <= MAX_AUDIO and n % 2 == 0:
                 audio = np.frombuffer(self.rfile.read(n), dtype="<i2").astype(np.float32) / 32768
                 return self._json(202, {"id": start(audio=audio)})
+            if self.path == "/quick" and 0 < n <= MAX_AUDIO and n % 2 == 0:   # don't wait for a longer silence
+                audio = np.frombuffer(self.rfile.read(n), dtype="<i2").astype(np.float32) / 32768
+                text = after_name(transcribe(audio)) if instant else ""
+                if text and instant(text):
+                    return self._json(200, {"id": start(text=text)})
+                if text and prepare:
+                    threading.Thread(target=prepare, args=(text,), daemon=True).start()
+                return self._json(200, {})
             if self.path == "/hear" and 0 < n <= MAX_AUDIO and n % 2 == 0:
                 return self._json(200, {"wake": ear.hear(np.frombuffer(self.rfile.read(n), dtype="<i2"))})
             if self.path == "/note" and 0 < n <= 300:   # the page says what its microphone is doing

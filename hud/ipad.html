@@ -94,22 +94,41 @@ async function hudFetch(path, opt = {}) {
 async function loadHud() {
   for (;;) { try { $("hud").srcdoc = await (await api("/big")).text(); return; } catch (e) { if (e.key) return; await sleep(1500); } }
 }
-let cam = null;   // See-through: the back camera behind the dashboard
+let cam = null, camBusy = false;   // See-through: the back camera behind the dashboard
+function camOff() {
+  if (cam) cam.getTracks().forEach((t) => t.stop());
+  cam = null; $("cam").srcObject = null; $("app").classList.remove("through"); $("see").textContent = "See-through";
+}
 async function seeThrough() {
-  if (cam) { cam.getTracks().forEach((t) => t.stop()); cam = null; $("app").classList.remove("through"); $("see").textContent = "See-through"; return; }
-  let known = false; try { known = !!localStorage.getItem("cam-ok"); } catch (e) {}
-  const back = document.fullscreenElement || document.webkitFullscreenElement;
-  if (!known) {   // full screen can cover Safari's camera question: leave it first, the next tap brings it back
-    hint("Tap Allow when Safari asks for the camera");
-    if (back) { try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {} await sleep(500); }
+  if (camBusy) return;   // a second tap while it opens would cancel the first one
+  if (cam) return camOff();
+  camBusy = true; $("see").textContent = "Opening...";
+  let known = false, step = "open", err = null; try { known = !!localStorage.getItem("cam-ok"); } catch (e) {}
+  const isFull = () => document.fullscreenElement || document.webkitFullscreenElement, back = isFull();
+  const leave = async () => { if (isFull()) { wantFull = true; try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {} await sleep(500); } };
+  if (!known) { hint("Tap Allow when Safari asks for the camera"); await leave(); }   // full screen can cover Safari's question
+  const late = setTimeout(() => { if (step === "open") { tell("still waiting for Safari to allow the camera"); hint("Tap Allow when Safari asks for the camera"); leave(); } }, 4000);
+  for (let n = 0; n < 4 && !$("app").classList.contains("through"); n++) {
+    try {
+      if (n) await sleep(400 * n);
+      step = "open";
+      const size = n < 2 ? { width: { ideal: 1920 }, height: { ideal: 1440 } } : {};   // Safari sometimes refuses a size
+      if (!cam || cam.getVideoTracks()[0].readyState !== "live") cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, ...size } });
+      step = "play";
+      if ($("cam").srcObject !== cam) $("cam").srcObject = cam;
+      await $("cam").play();
+      $("app").classList.add("through"); $("see").textContent = "Wallpaper";
+      try { localStorage.setItem("cam-ok", "1"); } catch (e) {}
+      if (!known && back) wantFull = true;
+      tell("camera on, try " + (n + 1));
+    } catch (e) {
+      err = e; tell(`camera failed at ${step}, try ${n + 1}: ${e.name} ${e.message}`);
+      if (e.name === "NotAllowedError") break;
+      if (step === "open" || n) { if (cam) cam.getTracks().forEach((t) => t.stop()); cam = null; $("cam").srcObject = null; }
+    }
   }
-  try {
-    cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1440 } } });
-    $("cam").srcObject = cam; await $("cam").play(); $("app").classList.add("through"); $("see").textContent = "Wallpaper";
-    try { localStorage.setItem("cam-ok", "1"); } catch (e) {}
-    if (!known && back) wantFull = true;
-    tell("camera on");
-  } catch (e) { if (cam) cam.getTracks().forEach((t) => t.stop()); cam = null; tell("camera failed: " + e.name + " " + e.message); hint(e.name === "NotAllowedError" ? "Allow the camera, then tap again" : "The camera isn't available"); }
+  clearTimeout(late); camBusy = false;
+  if (!$("app").classList.contains("through")) { camOff(); hint(err && err.name === "NotAllowedError" ? "Allow the camera, then tap again" : "The camera is stuck. Close Safari and open Jarvis again"); }
 }
 
 // ---- microphone: open the whole time Jarvis is on screen, closed while he talks.
@@ -124,11 +143,11 @@ function unlock() {   // must run right inside a tap, before anything else uses 
   if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); ac.onstatechange = () => tell("sound " + ac.state); }
   if (ac.state !== "running") ac.resume().catch(() => {});
 }
-async function wakeUp() {   // any tap brings the microphone back if Safari stopped it
+async function wakeUp(e) {   // any tap brings the microphone back if Safari stopped it
   if (!$("gate").classList.contains("gone")) return;
   unlock();
   tries = 0;
-  if (wantFull && mic) full();
+  if (wantFull && mic && !camBusy && !(e && e.target === $("see"))) full();   // going full screen can stop the camera from opening
   if (!mine && !mic) { try { await micOn(); draw(); } catch (e) { tell("mic failed: " + e.name + " " + e.message); } }
 }
 async function audioOn() {
@@ -161,7 +180,14 @@ function micOff() {
 const perSec = () => ac.sampleRate / 2048;
 // Safari can open the microphone and then send nothing, or pure zeros. A real microphone always has some noise.
 let alive = 0, got = 0, tries = 0;
+let asking = 0;   // seconds Safari has been holding back the microphone: its question is probably waiting
 setInterval(async () => {
+  asking = opening ? asking + 1 : 0;
+  if (asking >= 3 && asking % 4 === 3) {
+    if (asking === 3) tell("still waiting for Safari to allow the microphone");
+    if (document.fullscreenElement || document.webkitFullscreenElement) { wantFull = true; try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {} }
+    hint("Tap Allow when Safari asks for the microphone");
+  }
   if (!mic || opening || document.hidden || (mine && mine !== "listening")) { alive = Date.now(); return; }
   if (Date.now() - alive < 4000) return;
   alive = Date.now();
@@ -202,15 +228,17 @@ function beep() {
 }
 // Are you done talking? Other people in the room or a call are quieter than you, so they don't count as you.
 function ender(longest) {
-  let t = 0, floor = .02, loud = 0, spoke = 0, quiet = 0;
-  return (rms, sec) => {   // "" = keep going
+  let t = 0, floor = .02, loud = 0, spoke = 0, quiet = 0, asked = false;
+  return (rms, sec) => {   // "" = keep going, "pause" = a first short pause: worth a quick look
     t += sec;
     floor = rms < floor ? floor * .5 + rms * .5 : floor * 1.003;
     loud = Math.max(rms, loud * (1 - .04 * sec));
-    if (rms > Math.max(.01, floor * 3, loud * .3)) { spoke += sec; quiet = 0; } else quiet += sec;
+    if (rms > Math.max(.01, floor * 3, loud * .3)) { spoke += sec; quiet = 0; asked = false; } else quiet += sec;
     if (spoke > .25 && quiet > 1) return "done";
     if (spoke <= .25 && t > 7) return "nothing";
-    return t > longest ? "done" : "";
+    if (t > longest) return "done";
+    if (spoke > .25 && quiet > .35 && !asked) { asked = true; return "pause"; }
+    return "";
   };
 }
 // wokeAt = the block where "Hey Jarvis" was heard; what you said since then counts (no need to wait for the beep)
@@ -222,18 +250,24 @@ async function listen(wokeAt = null) {
   const before = wokeAt === null ? 0 : Math.ceil(perSec() * 1.6);
   const chunks = blocks.slice(Math.max(0, from - first - before), Math.max(0, from - first)), since = blocks.slice(Math.max(0, from - first));
   const ended = ender(wokeAt === null ? 45 : 12);
+  let fixed = "";   // the Mac already knows the whole answer (its fixed replies)
+  const quick = async (done) => {
+    try { fixed = (await (await api("/quick", { method: "POST", body: pcm16(chunks, chunks.length * 2048, ac.sampleRate) })).json()).id || ""; } catch (e) {}
+    if (fixed) done(false);
+  };
   const cancel = await new Promise((done) => {
     rec = { stop: () => done(false), cancel: () => done(true), add(data) {
       chunks.push(data);
       let s = 0; for (const v of data) s += v * v;
       const rms = Math.sqrt(s / data.length), end = ended(rms, data.length / ac.sampleRate);
       level = Math.max(rms * 8, level * .6);
-      if (end) done(end === "nothing");
+      if (end === "pause") quick(done); else if (end) done(end === "nothing");
     } };
     since.forEach((d) => rec.add(d));
   });
   rec = null; level = 0; blocks = []; first = 0;
   if (cancel) { mine = ""; hint("I didn't hear anything"); return; }
+  if (fixed) return send("", null, fixed);
   await send("/talk", pcm16(chunks, chunks.length * 2048, ac.sampleRate));
 }
 function pcm16(chunks, total, rate) {   // average down to 16 kHz
@@ -249,13 +283,14 @@ function pcm16(chunks, total, rate) {   // average down to 16 kHz
 }
 
 // ---- send it, wait for the answer, play it in Jarvis's voice
-async function send(path, body) {
+async function send(path, body, known = "") {
   mine = "thinking"; question = ""; draw();
+  const asked = Date.now();
   try {
-    const { id } = await (await api(path, { method: "POST", body })).json();
+    const id = known || (await (await api(path, { method: "POST", body })).json()).id;
     let j, misses = 0;
-    for (;;) {
-      await sleep(300);
+    for (let n = 0; ; n++) {
+      await sleep(n < 15 ? 80 : 300);   // quick answers are ready almost at once
       try { j = await (await api("/job?id=" + id)).json(); misses = 0; }
       catch (e) { if (++misses > 20) throw e; continue; }
       if (j.stage === "done") break;
@@ -265,7 +300,7 @@ async function send(path, body) {
     if (j.voice) { try { clip = await ac.decodeAudioData(await (await api("/voice?id=" + id)).arrayBuffer()); } catch (e) {} }
     if (!clip) hint(j.reply.slice(0, 160));
     question = j.question;
-    if (clip) { micOff(); await play(clip); }   // closed, so he never hears himself
+    if (clip) { tell(`answer ready ${((Date.now() - asked) / 1000).toFixed(1)} s after sending${known ? " (quick)" : ""}`); micOff(); await play(clip); }   // closed, so he never hears himself
     mine = ""; draw();
     if (question) listen(); else micOn().then(draw, () => {});
   } catch (e) { mine = ""; hint("I lost the Mac. Try again"); }
@@ -303,17 +338,21 @@ addEventListener("unhandledrejection", (e) => tell("error: " + (e.reason && e.re
 addEventListener("hashchange", () => location.reload());   // opened again from the shortcut
 // The first time, Safari asks about the microphone, and full screen can cover that question: the next tap goes full screen instead
 let wantFull = false;
+for (const ev of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(ev, () => {   // left it somehow: the next tap brings it back
+  if (!document.fullscreenElement && !document.webkitFullscreenElement) wantFull = true;
+});
 function full() {
   wantFull = false;
   const el = document.documentElement;
-  try { const f = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (f) f.catch(() => {}); } catch (e) {}
+  try { const f = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (f) f.catch(() => { wantFull = true; }); } catch (e) {}
 }
 $("go").onclick = async () => {
   $("gate").classList.add("gone");
   const ready = micOn();   // sound and microphone first: asking for full screen uses the tap up
-  let known = false; try { known = !!localStorage.getItem("mic-ok"); } catch (e) {}
-  if (known) full(); else { wantFull = true; hint("Tap Allow when Safari asks for the microphone"); }
   awake(); waitForHey();
+  // Safari may ask again on any visit, so wait for the microphone before going full screen
+  wantFull = true;
+  if (await Promise.race([ready.then(() => true, () => false), sleep(800)])) full();
   try { await ready; } catch (e) { tell("mic failed: " + e.name + " " + e.message); hint(e.name === "NotAllowedError" ? "Allow the microphone, then tap Tap to talk" : "The microphone isn't available"); }
   draw();
 };
@@ -323,7 +362,7 @@ $("go").onclick = async () => {
   for (;;) {
     if (!document.hidden) {
       try { mac = await (await api("/state")).json(); if (!mine) question = mac.question || "";
-        if (!mine && mac.page !== "{{VERSION}}") location.reload(); }   // a newer page is ready on the Mac
+        if (!mine && mac.page !== "{{VERSION}}") { camOff(); micOff(); await sleep(400); location.reload(); } }   // a newer page is ready on the Mac
       catch (e) {
         mac = { state: "offline" };
         if (e.key) { $("gate").classList.remove("gone"); $("go").style.display = "none"; $("gate-t").textContent = "This device isn't connected yet. Copy your private link on the Mac again and open it here."; }

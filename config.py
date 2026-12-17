@@ -32,6 +32,8 @@ LIVE_WALLPAPER = True
 # Names the voice says wrong (set them in personal.py).
 PRONOUNCE = _me.PRONOUNCE    # what Kokoro produces -> the sound we want (IPA)
 SAY_AS = _me.SAY_AS          # whole words respelled before speaking
+FIXED_REPLIES = getattr(_me, "FIXED_REPLIES", {})   # what you say (a pattern) -> the exact answer
+REHEARSE = getattr(_me, "REHEARSE", [])     # percent questions the local model answers at start, so they come back at once
 VOICE = "Daniel (Enhanced)"  # fallback `say` voice (`say -v '?'` lists voices)
 VOICE_RATE = 195             # words per minute
 SLOW_ACK_SEC = 15.0         # say "Still working on it" only if Claude takes longer than this

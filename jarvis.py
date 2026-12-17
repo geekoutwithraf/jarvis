@@ -103,6 +103,78 @@ def speak(text: str) -> None:
         H.set(state="confirm" if H.get("question") else "thinking" if H.get("busy") else "idle")
 
 
+def fixed_reply(text: str) -> str:
+    """Your own lines, word for word (FIXED_REPLIES in personal.py); "" when this isn't one of them."""
+    low = re.sub(r"[,.!?]", "", text.lower()).strip()
+    return next((reply for pattern, reply in C.FIXED_REPLIES.items() if re.fullmatch(pattern, low)), "")
+
+
+TIME_Q = re.compile(r"what time is it|what's the time|time")
+TIME_A = "It's %-I:%M %p."
+
+
+_NUM = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+                                  "fifteen sixteen seventeen eighteen nineteen".split())}
+_NUM |= {w: 10 * i for i, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+_percent: dict[str, str] = {}          # a percent question already answered -> the local model's own answer
+_percent_lock = threading.Lock()
+
+
+def _digits(text: str) -> str:
+    """'fifteen percent of two hundred and forty' -> '15 percent of 240'"""
+    out, n, part = [], 0, None
+    words = re.findall(r"[a-z]+|\d+(?:\.\d+)?|\S", re.sub(r"(?<=\d),(?=\d)", "", text.lower().replace("%", " percent ")))
+    for i, w in enumerate([*words, ""]):
+        if w in _NUM:
+            part = (part or 0) + _NUM[w]
+        elif w == "hundred" and part is not None:
+            part *= 100
+        elif w == "thousand" and part is not None:
+            n, part = n + part * 1000, 0
+        elif w == "and" and part is not None and words[i + 1:i + 2] and words[i + 1] in _NUM:
+            pass
+        elif not (w == "-" and part is not None):
+            if part is not None:
+                out.append(str(n + part))
+                n, part = 0, None
+            out.append(w)
+    return " ".join(out).strip()
+
+
+def percent_key(text: str) -> str:
+    """The same question however it is said ("what's 15% of $240?"); "" when it isn't a plain percent question."""
+    low = re.sub(r"[?!,'\u2019]|\.(?!\d)", "", _digits(text)).strip()
+    m = re.fullmatch(r"(?:(?:what|whats|how much)\s+(?:is |s )?\s*)?(\d+(?:\.\d+)?)\s+percent\s+of\s+(\$?)\s*(\d+(?:\.\d+)?)\s*(dollars?)?", low)
+    return f"{m[1]}% of {m[3]}{' dollars' if m[2] or m[4] else ''}" if m else ""
+
+
+def percent_answer(text: str, history: list[dict]) -> str:
+    """Asked of the local model once; after that its answer and its voice are ready."""
+    key = percent_key(text)
+    with _percent_lock:
+        if key not in _percent:
+            reply = _trim(L.ask_local(text, []))
+            T.wav(reply)
+            _percent[key] = reply
+    history += [{"role": "user", "content": text}, {"role": "assistant", "content": _percent[key]}]
+    del history[:-C.LOCAL_HISTORY_MESSAGES]
+    return _percent[key]
+
+
+def prepare(text: str) -> None:
+    """The iPad heard a short pause: start on a percent question now instead of after the full silence."""
+    if percent_key(text):
+        try:
+            percent_answer(text, [])
+        except Exception as e:  # noqa: BLE001 - the real request will say what is wrong
+            log(f"couldn't prepare an answer: {e}")
+
+
+def instant(text: str) -> bool:
+    """Is this already a whole question with a ready answer? Then the iPad needn't wait for a longer silence."""
+    return bool(fixed_reply(text) or percent_key(text) in _percent or TIME_Q.fullmatch(re.sub(r"[,.!?]", "", text.lower()).strip()))
+
+
 def load_sessions() -> dict:
     try:
         return json.loads(STATE_FILE.read_text())
@@ -556,8 +628,16 @@ class Brain:
         if re.fullmatch(r"(where am i|(which|what) (project|product)( are we in| am i in)?)", low):
             speak(f"We're in {self.project}.")
             return
-        if re.fullmatch(r"what time is it|what's the time|time", low):
-            speak(P.now_str("It's %-I:%M %p."))
+        if reply := fixed_reply(low):
+            speak(reply)
+            return
+        if percent_key(text):   # plain sums are for the local model, whoever answered last
+            log("route → local (percent question)")
+            self.last_route = ("local", time.time())
+            self._ask_local(text)
+            return
+        if TIME_Q.fullmatch(low):
+            speak(P.now_str(TIME_A))
             return
         if re.fullmatch(r"(open|show)( up)?( the| a)? terminal( window)?( here| for me)?( please)?", low):
             P.open_terminal(self.cwd)
@@ -778,7 +858,7 @@ class Brain:
         try:
             if not L.ensure_ollama():
                 raise RuntimeError("Ollama isn't running")
-            reply = L.ask_local(text, self.local_history)
+            reply = (percent_answer if percent_key(text) else L.ask_local)(text, self.local_history)
             log(f"← local {time.time()-t0:.1f}s")
             U.record("local")
             H.set(usage=U.summary())
@@ -978,7 +1058,7 @@ def main() -> None:
     try:
         # no voice match here: it was trained on this computer's microphone, the tablet's sounds different
         ear = ipad.Ear(Model(wakeword_models=["hey_jarvis"], inference_framework="onnx"), C.WAKE_THRESHOLD, said_hey)
-        ipad.serve(ask_remote, transcribe, T.wav, ear)
+        ipad.serve(ask_remote, transcribe, T.wav, ear, instant, prepare)
     except Exception as e:  # noqa: BLE001 - no openssl, port taken: Jarvis still works without the iPad screen
         log(f"iPad screen is off: {e}")
     hud_proc = None
@@ -1103,6 +1183,20 @@ def main() -> None:
         except SystemExit:
             pass
 
+    def ready_time():   # while the iPad is open: the voice for this minute's time is made before you ask
+        said = ""
+        while True:
+            now = P.now_str(TIME_A)
+            if ipad.on_screen() and now != said and not brain.busy.is_set():
+                try:
+                    T.wav(now)
+                except Exception:  # noqa: BLE001
+                    pass
+                said = now
+            time.sleep(1)
+
+    threading.Thread(target=ready_time, daemon=True).start()
+
     def clock():
         while True:
             time.sleep(15)
@@ -1113,8 +1207,18 @@ def main() -> None:
                 log(f"scheduler error: {e}")
 
     threading.Thread(target=clock, daemon=True).start()
-    threading.Thread(target=L.warm_local, daemon=True).start()
+    def warm_local():
+        L.warm_local()
+        for line in C.REHEARSE:
+            prepare(line)
+
+    threading.Thread(target=warm_local, daemon=True).start()
     T.warm()  # load the voice before the first words
+    for line in C.FIXED_REPLIES.values():   # made once now, so the iPad can play them at once
+        try:
+            T.wav(line)
+        except Exception as e:  # noqa: BLE001
+            log(f"couldn't prepare a fixed reply: {e}")
 
     preroll: deque[np.ndarray] = deque(maxlen=int(0.4 * SR / FRAME))
     wake_ring: deque[np.ndarray] = deque(maxlen=int(2.2 * SR / FRAME))  # to check for the "hey"
