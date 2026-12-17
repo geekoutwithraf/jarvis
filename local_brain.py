@@ -102,7 +102,8 @@ def ollama_up() -> bool:
 def ensure_ollama() -> bool:
     if ollama_up():
         return True
-    P.ollama_start()
+    if not P.ollama_start():   # not installed: go straight to Claude instead of waiting for it
+        return False
     for _ in range(30):
         time.sleep(1)
         if ollama_up():

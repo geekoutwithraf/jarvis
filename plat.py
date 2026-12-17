@@ -155,17 +155,20 @@ def claude_bin() -> str:
     return shutil.which("claude") or "claude"
 
 
-def ollama_start() -> None:
-    """Start Ollama in the background (no window, no focus)."""
-    if IS_MAC:
+def ollama_start() -> bool:
+    """Start Ollama in the background (no window, no focus). False = it isn't installed."""
+    if IS_MAC and Path("/Applications/Ollama.app").exists():
         subprocess.Popen(["open", "-g", "/Applications/Ollama.app"])  # -g: don't steal focus
-        return
+        return True
     app = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama app.exe"
     if app.exists():
         subprocess.Popen([str(app)], creationflags=NO_WINDOW)
     elif shutil.which("ollama"):
         subprocess.Popen(["ollama", "serve"], creationflags=NO_WINDOW,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        return False
+    return True
 
 
 # ---------------------------------------------------------------- Windows: the tray keeps Jarvis running
