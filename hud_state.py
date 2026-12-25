@@ -17,6 +17,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import place
 import plat as P
 
 PORT = 8765
@@ -28,11 +29,22 @@ try:
 except ImportError:
     import personal_example as _me
 _W = _me.WEATHER
-WEATHER_URL = (f"https://api.open-meteo.com/v1/forecast?latitude={_W['lat']}&longitude={_W['lon']}"
-               "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code"
-               "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset"
-               f"&temperature_unit={_W.get('units', 'fahrenheit')}&wind_speed_unit=mph"
-               f"&timezone={urllib.parse.quote(_W.get('timezone', 'auto'), safe='')}&forecast_days=7")
+city_missing = False   # True when the city in personal.py could not be found
+
+
+def _weather_url() -> str | None:
+    global city_missing
+    w = place.resolve(_W)
+    city_missing = w is None
+    if not w:
+        return None
+    return (f"https://api.open-meteo.com/v1/forecast?latitude={w['lat']}&longitude={w['lon']}"
+            "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code"
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset"
+            f"&temperature_unit={w['units']}&wind_speed_unit=mph"
+            f"&timezone={urllib.parse.quote(w['timezone'], safe='')}&forecast_days=7")
+
+
 # Launch buttons on the big dashboard (personal.py LAUNCHERS). Fixed list: the page can only ask for these by name.
 LAUNCH = {key: [str(Path(a).expanduser()) if a.startswith("~") else a for a in cmd]
           for row in _me.LAUNCHERS for key, _label, cmd in row}
@@ -97,7 +109,10 @@ def system() -> dict:
 def weather() -> dict | None:
     if time.time() - _weather["t"] > 900 or not _weather["data"]:
         try:
-            with urllib.request.urlopen(WEATHER_URL, timeout=6) as r:
+            url = _weather_url()
+            if not url:
+                raise LookupError("city not found")
+            with urllib.request.urlopen(url, timeout=6) as r:
                 _weather["data"] = json.loads(r.read())
             _weather["t"] = time.time()
         except Exception:

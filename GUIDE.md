@@ -137,7 +137,7 @@ Created by the installer from `personal_example.py`. Fill in:
 - `OWNER` and `ADDRESS`: your first name, and how it addresses you ("sir", "boss", your name).
 - `PROJECTS`: your project folders, each with **aliases**, the ways speech-to-text might mishear the name.
   If you say "Nexus" and the log shows "next us", add "next us" as an alias.
-- `WEATHER` and `LAUNCHERS`: your city and the dashboard buttons.
+- `WEATHER` and `LAUNCHERS`: your city (just its name, like "Dallas, Texas") and the dashboard buttons.
 - `BRIEFING_GITHUB` and `BRIEFING_PEOPLE`: which pull requests and whose emails the briefing checks.
 
 Then run `./restart.sh` (Mac) or `restart.bat` (Windows).

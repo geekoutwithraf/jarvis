@@ -37,6 +37,8 @@ def handle(text: str) -> str | None:
     if not ASK.search(low) or NOT_WEATHER.search(low) or len(low.split()) > 14:
         return None
     w = H.weather()
+    if not w and H.city_missing:
+        return "I could not find your city, sir. Check how it is spelled in your settings."
     if not w or "daily" not in w:
         return "The weather is unavailable right now, sir."
     d, cur = w["daily"], w.get("current", {})

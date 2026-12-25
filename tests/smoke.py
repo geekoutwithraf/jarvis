@@ -32,7 +32,7 @@ print(f"platform: {sys.platform}, python {sys.version.split()[0]}")
 # 1. every module imports
 import importlib  # noqa: E402
 for mod in ("config", "stt", "tts", "hud_state", "local_brain", "scheduler", "briefing", "mac_calendar",
-            "actions", "weather", "usage", "remote", "ipad", "jarvis"):
+            "actions", "place", "weather", "usage", "remote", "ipad", "jarvis"):
     try:
         importlib.import_module(mod)
         check(f"import {mod}", True)
