@@ -55,9 +55,9 @@ DASH_LABEL = "JARVIS · Systems"         # line under the big dial
 # Where the HUD opens: None = top-right of the main screen.
 # Or ("big" | "small", [x, top, width, height]) in macOS screen points (Windows: screen pixels, top = from the top).
 HUD_HOME = None
-# Weather panel. Find your latitude/longitude on https://open-meteo.com (search your city).
-WEATHER = {"city": "New York, NY", "lat": 40.71, "lon": -74.01,
-           "timezone": "America/New_York", "units": "fahrenheit"}   # or "celsius"
+# Weather panel. Type your city with its state or country, like "Dallas, Texas" or "Paris, France".
+# Jarvis finds the rest by itself: Fahrenheit in the US, Celsius elsewhere. To choose, add  "units": "celsius"
+WEATHER = {"city": "New York, NY"}
 # Launch buttons: two columns of (key, label, command). Commands run with no shell.
 LAUNCHERS = [
     [("safari", "Safari", ["open", "-a", "Safari"]), ("mail", "Mail", ["open", "-a", "Mail"]),

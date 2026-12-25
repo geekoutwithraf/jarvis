@@ -1,6 +1,7 @@
 .venv/
 logs/
 .sessions.json
+.place.json
 __pycache__/
 sandbox/
 facts.json
