@@ -12,7 +12,7 @@ Everything that listens and speaks runs on your computer. Only the actual work g
 
 **On Windows:**
 
-![Jarvis dashboard on Windows 11, with the circuit background](docs/windows.png)
+![Jarvis dashboard on Windows, with the circuit background](docs/windows.png)
 
 **[Read the full guide](GUIDE.md)**: every command, how to train Jarvis to know you, and how to connect your business.
 
